@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>物理闯关实验室</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <div class="lab-shell">
+      <header class="topbar" aria-label="游戏状态">
+        <div class="brand-mark" aria-label="物理闯关实验室">
+          <span class="atom-mark" aria-hidden="true"></span>
+          <span>物理闯关实验室</span>
+        </div>
+        <div class="scoreboard">
+          <div class="stat-pill">
+            <span>分数</span>
+            <strong id="scoreValue">0</strong>
+          </div>
+          <div class="stat-pill">
+            <span>星星</span>
+            <strong id="starValue">0/5</strong>
+          </div>
+          <div class="stat-pill">
+            <span>能量</span>
+            <strong id="energyValue">0</strong>
+          </div>
+        </div>
+      </header>
+
+      <main>
+        <section class="screen start-screen is-active" id="startScreen" aria-labelledby="gameTitle">
+          <div class="lab-hero">
+            <div class="hero-copy">
+              <p class="eyebrow">初中物理 · 课堂闯关</p>
+              <h1 id="gameTitle">物理闯关实验室</h1>
+              <p class="hero-text">
+                进入虚拟实验室，完成测量、换算、速度、力与声音的实验任务。
+              </p>
+              <div class="hero-actions">
+                <button class="primary-button" id="startGameButton" type="button">开始闯关</button>
+                <button class="ghost-button" id="viewRulesButton" type="button">查看规则</button>
+              </div>
+            </div>
+            <div class="lab-illustration" aria-hidden="true">
+              <div class="blackboard">
+                <span>v = s ÷ t</span>
+                <span>F → 运动状态</span>
+                <span>声速 ≈ 340m/s</span>
+              </div>
+              <div class="experiment-table">
+                <div class="flask flask-a"></div>
+                <div class="flask flask-b"></div>
+                <div class="mini-car"></div>
+                <div class="sound-wave"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="rules-panel" id="rulesPanel" hidden>
+            <div>
+              <strong>得分</strong>
+              <span>答对一题获得 10 分和 10 点能量。</span>
+            </div>
+            <div>
+              <strong>星星</strong>
+              <span>通过一关获得 1 颗星，集齐 5 颗星通关。</span>
+            </div>
+            <div>
+              <strong>提示</strong>
+              <span>答错不会失败，系统会给出提示后继续挑战。</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="screen game-screen" id="gameScreen" aria-live="polite">
+          <div class="level-strip" id="levelStrip"></div>
+
+          <div class="level-header">
+            <div>
+              <p class="eyebrow" id="levelKicker">第一关</p>
+              <h2 id="levelTitle">测量工具配对</h2>
+            </div>
+            <div class="progress-meter" aria-label="关卡进度">
+              <span id="questionProgress">1/5</span>
+              <div class="progress-track">
+                <div class="progress-fill" id="progressFill"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="feedback-banner" id="feedbackBanner" role="status" hidden></div>
+
+          <div class="challenge-stage" id="challengeStage"></div>
+        </section>
+
+        <section class="screen finish-screen" id="finishScreen" aria-labelledby="finishTitle">
+          <div class="finish-card">
+            <p class="eyebrow">实验成功！</p>
+            <h2 id="finishTitle">恭喜你完成物理闯关实验！</h2>
+            <p>在游戏中理解物理，在实验中发现规律！</p>
+            <div class="result-grid">
+              <div>
+                <span>总分</span>
+                <strong id="finalScore">0</strong>
+              </div>
+              <div>
+                <span>星星数</span>
+                <strong id="finalStars">0/5</strong>
+              </div>
+              <div>
+                <span>能量值</span>
+                <strong id="finalEnergy">0</strong>
+              </div>
+            </div>
+            <p class="encourage" id="encourageText">你已经掌握了今天的实验重点。</p>
+            <div class="finish-actions">
+              <button class="primary-button" id="restartButton" type="button">再玩一次</button>
+              <button class="ghost-button" id="reviewButton" type="button">查看成绩</button>
+              <button class="ghost-button" id="exitButton" type="button">退出游戏</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="score-modal" id="scoreModal" hidden>
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="scoreModalTitle">
+        <button class="close-button" id="closeModalButton" type="button" aria-label="关闭">×</button>
+        <h2 id="scoreModalTitle">闯关成绩</h2>
+        <div id="scoreBreakdown"></div>
+      </div>
+    </div>
+
+    <script src="script.js"></script>
+  </body>
+</html>

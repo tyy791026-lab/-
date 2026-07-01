@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Local environment and deployment metadata
+.env
+.env.*
+.vercel/
+
+# OS/editor noise
+.DS_Store
+*.log
+
+# Local conversation/export notes that are not app source
+ChatGPT历史对话-GitHub-AI学习助手.md
+网站更改历史对话.md
