@@ -1,4 +1,4 @@
-import { Bell, GraduationCap, Home, Search, UserRoundCog } from 'lucide-react';
+import { GraduationCap, Home, Search, UserRoundCog } from 'lucide-react';
 import navLogo from '../assets/nav-logo-cropped.webp';
 import { PAGE_KEYS } from '../utils/constants';
 
@@ -87,10 +87,6 @@ export default function TopNav({ activePage, onNavigate }) {
           })}
         </nav>
 
-        <button type="button" className="relative hidden h-9 w-9 shrink-0 place-items-center rounded-md border border-line bg-white text-ink/70 shadow-sm transition hover:-translate-y-0.5 hover:text-taupe md:grid" aria-label="查看提醒">
-          <Bell className="h-5 w-5" />
-          <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500" />
-        </button>
       </div>
     </header>
   );

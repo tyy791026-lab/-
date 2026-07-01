@@ -1,13 +1,14 @@
 import {
-  Bot,
+  BarChart3,
   CalendarDays,
-  ChevronDown,
   ClipboardList,
   FileText,
   Lightbulb,
+  ListChecks,
   ListFilter,
   Loader2,
   MessagesSquare,
+  NotebookPen,
   Plus,
   Send,
   Sparkles,
@@ -180,17 +181,6 @@ export default function StudyAssistantPage() {
     return matchesStatus && matchesSubject;
   }), [tasks, statusFilter, subjectFilter]);
 
-  const stats = useMemo(() => {
-    const completed = tasks.filter((task) => task.status === '已完成');
-    const todayCompleted = completed.filter((task) => task.completedAt?.slice(0, 10) === today);
-    return [
-      { label: '今日完成', value: todayCompleted.length },
-      { label: '总任务数', value: tasks.length },
-      { label: '已完成', value: completed.length },
-      { label: '未完成', value: tasks.length - completed.length },
-    ];
-  }, [tasks, today]);
-
   const subjectStats = useMemo(() => STUDY_SUBJECTS.map((subject) => ({
     subject,
     total: tasks.filter((task) => task.subject === subject).length,
@@ -268,6 +258,14 @@ export default function StudyAssistantPage() {
     setWeeklyReport(await generateWeeklyReport(tasks, today));
   });
 
+  const toolPanels = [
+    { id: 'add', title: '添加任务', icon: NotebookPen },
+    { id: 'coach', title: 'AI建议', icon: Lightbulb },
+    { id: 'log', title: '学习日志', icon: ClipboardList },
+    { id: 'tasks', title: '任务筛选', icon: ListChecks },
+    { id: 'subjects', title: '学科统计', icon: BarChart3 },
+  ];
+
   const sendChatMessage = (event) => {
     event.preventDefault();
     const question = chatInput.trim();
@@ -317,22 +315,51 @@ export default function StudyAssistantPage() {
 
   return (
     <main className="mx-auto flex min-h-[calc(100vh-86px)] max-w-7xl flex-col gap-4 overflow-hidden px-4 py-4 sm:px-6 lg:h-[calc(100vh-86px)] lg:px-8">
-      <div className="flex shrink-0 flex-col justify-between gap-3 lg:flex-row lg:items-center">
+      <div className="flex shrink-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink/45">AI Study Task Assistant</p>
           <h1 className="mt-1 text-3xl font-black text-ink sm:text-4xl">AI学习任务助手</h1>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:min-w-[520px]">
-          {stats.map((item) => (
-            <div key={item.label} className="rounded-xl border border-line bg-white px-3 py-2 shadow-sm">
-              <p className="text-xs font-semibold text-ink/45">{item.label}</p>
-              <p className="mt-1 text-xl font-black text-ink">{item.value}</p>
-            </div>
+        <div className="grid grid-cols-5 gap-2 lg:w-[460px]">
+          {toolPanels.map((tool) => (
+            <ToolSquare
+              key={tool.id}
+              tool={tool}
+              active={openPanel === tool.id}
+              onClick={() => setOpenPanel((current) => (current === tool.id ? '' : tool.id))}
+            />
           ))}
         </div>
       </div>
 
-      <section className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)_360px]">
+      {openPanel ? (
+        <section className="shrink-0 overflow-hidden rounded-2xl bg-white shadow-glass">
+          <ToolPanelContent
+            openPanel={openPanel}
+            form={form}
+            updateForm={updateForm}
+            addTask={addTask}
+            optimizeFormDescription={optimizeFormDescription}
+            loadingAction={loadingAction}
+            aiSuggestion={aiSuggestion}
+            createDailySuggestion={createDailySuggestion}
+            createDailyLog={createDailyLog}
+            latestLog={latestLog}
+            createWeeklyReport={createWeeklyReport}
+            weeklyReport={weeklyReport}
+            statusFilter={statusFilter}
+            setStatusFilter={setStatusFilter}
+            subjectFilter={subjectFilter}
+            setSubjectFilter={setSubjectFilter}
+            filteredTasks={filteredTasks}
+            updateTaskStatus={updateTaskStatus}
+            deleteTask={deleteTask}
+            subjectStats={subjectStats}
+          />
+        </section>
+      ) : null}
+
+      <section className="grid min-h-0 flex-1 gap-4 lg:grid-cols-2">
         <GlassCard className="flex min-h-[420px] flex-col overflow-hidden p-5 lg:min-h-0">
           <div className="mb-4 flex shrink-0 items-start justify-between gap-4">
             <div>
@@ -402,115 +429,6 @@ export default function StudyAssistantPage() {
             </p>
           ) : null}
         </GlassCard>
-
-        <aside className="min-h-[420px] overflow-y-auto pr-1 lg:min-h-0">
-          <div className="grid gap-3">
-            <AccordionPanel id="add" title="添加学习任务" icon={Plus} openPanel={openPanel} setOpenPanel={setOpenPanel}>
-              <form onSubmit={addTask} className="grid gap-3">
-                <div className="grid gap-2">
-                  <label className="field-label" htmlFor="study-title">任务标题</label>
-                  <input id="study-title" className="control" value={form.title} onChange={(event) => updateForm('title', event.target.value)} placeholder="例如：完成英语阅读理解练习" required />
-                </div>
-                <div className="grid gap-2">
-                  <label className="field-label" htmlFor="study-description">任务描述</label>
-                  <textarea id="study-description" className="control min-h-24 resize-y leading-6" value={form.description} onChange={(event) => updateForm('description', event.target.value)} placeholder="写下学习内容、练习数量或复盘要求" />
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-                  <SelectField label="学科类型" value={form.subject} onChange={(value) => updateForm('subject', value)} options={STUDY_SUBJECTS} />
-                  <SelectField label="优先级" value={form.priority} onChange={(value) => updateForm('priority', value)} options={TASK_PRIORITIES} />
-                  <SelectField label="状态" value={form.status} onChange={(value) => updateForm('status', value)} options={TASK_STATUSES} />
-                  <div className="grid gap-2">
-                    <label className="field-label" htmlFor="study-due">截止时间</label>
-                    <input id="study-due" type="date" className="control" value={form.dueDate} onChange={(event) => updateForm('dueDate', event.target.value)} />
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="submit" className="btn-primary">
-                    <Plus className="h-4 w-4" />
-                    添加任务
-                  </button>
-                  <button type="button" onClick={optimizeFormDescription} disabled={!form.title.trim() || loadingAction === 'optimize'} className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50">
-                    {loadingAction === 'optimize' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                    AI优化
-                  </button>
-                </div>
-              </form>
-            </AccordionPanel>
-
-            <AccordionPanel id="coach" title="AI建议与日报" icon={Bot} openPanel={openPanel} setOpenPanel={setOpenPanel}>
-              <div className="max-h-56 overflow-y-auto rounded-xl border border-line bg-muted p-4 text-sm leading-7 text-ink/70">
-                <MarkdownText content={aiSuggestion} />
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button type="button" onClick={createDailySuggestion} className="btn-primary" disabled={loadingAction === 'suggestion'}>
-                  {loadingAction === 'suggestion' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lightbulb className="h-4 w-4" />}
-                  今日建议
-                </button>
-                <button type="button" onClick={createDailyLog} className="btn-secondary" disabled={loadingAction === 'dailyLog'}>
-                  {loadingAction === 'dailyLog' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
-                  学习日报
-                </button>
-              </div>
-            </AccordionPanel>
-
-            <AccordionPanel id="log" title="学习日志与周报" icon={ClipboardList} openPanel={openPanel} setOpenPanel={setOpenPanel}>
-              {latestLog ? (
-                <article className="max-h-56 overflow-y-auto rounded-xl border border-line bg-white p-4">
-                  <div className="mb-3 flex items-center justify-between gap-3">
-                    <span className="tag">{latestLog.date}</span>
-                    <span className="text-xs text-ink/45">{formatDateTime(latestLog.createdAt)}</span>
-                  </div>
-                  <div className="text-sm leading-7 text-ink/70">
-                    <MarkdownText content={latestLog.content} />
-                  </div>
-                </article>
-              ) : (
-                <EmptyPanel icon={FileText} title="还没有学习日志" description="完成任务后生成日报，这里会保留每天记录。" />
-              )}
-              <button type="button" onClick={createWeeklyReport} className="btn-primary mt-3 w-full" disabled={loadingAction === 'weeklyReport'}>
-                {loadingAction === 'weeklyReport' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                生成学习周报
-              </button>
-              {weeklyReport ? (
-                <div className="mt-3 max-h-60 overflow-y-auto rounded-xl border border-line bg-muted p-4 text-sm leading-7 text-ink/70">
-                  <MarkdownText content={weeklyReport} />
-                </div>
-              ) : null}
-            </AccordionPanel>
-
-            <AccordionPanel id="tasks" title="全部任务" icon={ListFilter} openPanel={openPanel} setOpenPanel={setOpenPanel}>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-                <SelectField label="按状态筛选" value={statusFilter} onChange={setStatusFilter} options={['全部', ...TASK_STATUSES]} />
-                <SelectField label="按学科筛选" value={subjectFilter} onChange={setSubjectFilter} options={['全部', ...STUDY_SUBJECTS]} />
-              </div>
-              <div className="mt-3 max-h-72 space-y-3 overflow-y-auto pr-1">
-                {!filteredTasks.length ? (
-                  <EmptyPanel icon={ListFilter} title="没有符合条件的任务" description="调整筛选条件，或先添加一条学习任务。" />
-                ) : filteredTasks.map((task) => (
-                  <TaskRow key={task.id} task={task} onStatusChange={updateTaskStatus} onDelete={deleteTask} compact />
-                ))}
-              </div>
-            </AccordionPanel>
-
-            <AccordionPanel id="subjects" title="学科分类统计" icon={ClipboardList} openPanel={openPanel} setOpenPanel={setOpenPanel}>
-              <div className="grid gap-3">
-                {!subjectStats.length ? (
-                  <p className="text-sm leading-6 text-ink/55">添加任务后，这里会显示各学科完成进度。</p>
-                ) : subjectStats.map((item) => (
-                  <div key={item.subject}>
-                    <div className="mb-2 flex items-center justify-between text-sm">
-                      <span className="font-semibold text-ink">{item.subject}</span>
-                      <span className="text-ink/55">{item.completed}/{item.total}</span>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-muted">
-                      <span className="block h-full rounded-full bg-ink" style={{ width: `${Math.round((item.completed / item.total) * 100)}%` }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </AccordionPanel>
-          </div>
-        </aside>
       </section>
     </main>
   );
@@ -527,31 +445,164 @@ function SelectField({ label, value, onChange, options }) {
   );
 }
 
-function AccordionPanel({ id, title, icon: Icon, openPanel, setOpenPanel, children }) {
-  const open = openPanel === id;
+function ToolSquare({ tool, active, onClick }) {
+  const Icon = tool.icon;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`group grid aspect-square min-h-16 place-items-center rounded-xl border px-1.5 text-center shadow-sm transition hover:-translate-y-0.5 ${
+        active ? 'border-ink bg-ink text-milk' : 'border-line bg-white text-ink hover:border-ink/30 hover:bg-muted'
+      }`}
+      aria-pressed={active}
+    >
+      <Icon className="h-5 w-5" />
+      <span className="mt-1 max-w-full truncate text-[11px] font-semibold leading-tight">{tool.title}</span>
+    </button>
+  );
+}
+
+function ToolPanelContent({
+  openPanel,
+  form,
+  updateForm,
+  addTask,
+  optimizeFormDescription,
+  loadingAction,
+  aiSuggestion,
+  createDailySuggestion,
+  createDailyLog,
+  latestLog,
+  createWeeklyReport,
+  weeklyReport,
+  statusFilter,
+  setStatusFilter,
+  subjectFilter,
+  setSubjectFilter,
+  filteredTasks,
+  updateTaskStatus,
+  deleteTask,
+  subjectStats,
+}) {
+  if (openPanel === 'add') {
+    return (
+      <form onSubmit={addTask} className="grid gap-3 p-4 lg:grid-cols-[minmax(220px,1fr)_minmax(260px,1.4fr)_auto] lg:items-end">
+        <div className="grid gap-2">
+          <label className="field-label" htmlFor="study-title">任务标题</label>
+          <input id="study-title" className="control" value={form.title} onChange={(event) => updateForm('title', event.target.value)} placeholder="例如：完成英语阅读理解练习" required />
+        </div>
+        <div className="grid gap-2">
+          <label className="field-label" htmlFor="study-description">任务描述</label>
+          <input id="study-description" className="control" value={form.description} onChange={(event) => updateForm('description', event.target.value)} placeholder="学习内容、练习数量或复盘要求" />
+        </div>
+        <div className="flex flex-wrap gap-2 lg:justify-end">
+          <button type="submit" className="btn-primary">
+            <Plus className="h-4 w-4" />
+            添加任务
+          </button>
+          <button type="button" onClick={optimizeFormDescription} disabled={!form.title.trim() || loadingAction === 'optimize'} className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50">
+            {loadingAction === 'optimize' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            AI优化
+          </button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-4 lg:col-span-3">
+          <SelectField label="学科类型" value={form.subject} onChange={(value) => updateForm('subject', value)} options={STUDY_SUBJECTS} />
+          <SelectField label="优先级" value={form.priority} onChange={(value) => updateForm('priority', value)} options={TASK_PRIORITIES} />
+          <SelectField label="状态" value={form.status} onChange={(value) => updateForm('status', value)} options={TASK_STATUSES} />
+          <div className="grid gap-2">
+            <label className="field-label" htmlFor="study-due">截止时间</label>
+            <input id="study-due" type="date" className="control" value={form.dueDate} onChange={(event) => updateForm('dueDate', event.target.value)} />
+          </div>
+        </div>
+      </form>
+    );
+  }
+
+  if (openPanel === 'coach') {
+    return (
+      <div className="grid gap-3 p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
+        <div className="max-h-44 overflow-y-auto rounded-xl border border-line bg-muted p-4 text-sm leading-7 text-ink/70">
+          <MarkdownText content={aiSuggestion} />
+        </div>
+        <div className="flex flex-wrap gap-2 lg:w-44">
+          <button type="button" onClick={createDailySuggestion} className="btn-primary w-full" disabled={loadingAction === 'suggestion'}>
+            {loadingAction === 'suggestion' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lightbulb className="h-4 w-4" />}
+            今日建议
+          </button>
+          <button type="button" onClick={createDailyLog} className="btn-secondary w-full" disabled={loadingAction === 'dailyLog'}>
+            {loadingAction === 'dailyLog' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+            学习日报
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (openPanel === 'log') {
+    return (
+      <div className="grid gap-3 p-4 lg:grid-cols-[minmax(0,1fr)_220px]">
+        {latestLog ? (
+          <article className="max-h-48 overflow-y-auto rounded-xl border border-line bg-white p-4">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <span className="tag">{latestLog.date}</span>
+              <span className="text-xs text-ink/45">{formatDateTime(latestLog.createdAt)}</span>
+            </div>
+            <div className="text-sm leading-7 text-ink/70">
+              <MarkdownText content={latestLog.content} />
+            </div>
+          </article>
+        ) : (
+          <EmptyPanel icon={FileText} title="还没有学习日志" description="完成任务后生成日报，这里会保留每天记录。" />
+        )}
+        <div>
+          <button type="button" onClick={createWeeklyReport} className="btn-primary w-full" disabled={loadingAction === 'weeklyReport'}>
+            {loadingAction === 'weeklyReport' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            生成学习周报
+          </button>
+          {weeklyReport ? (
+            <div className="mt-3 max-h-36 overflow-y-auto rounded-xl border border-line bg-muted p-3 text-sm leading-6 text-ink/70">
+              <MarkdownText content={weeklyReport} />
+            </div>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
+  if (openPanel === 'tasks') {
+    return (
+      <div className="grid gap-3 p-4 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <div className="grid content-start gap-3 sm:grid-cols-2 lg:grid-cols-1">
+          <SelectField label="按状态筛选" value={statusFilter} onChange={setStatusFilter} options={['全部', ...TASK_STATUSES]} />
+          <SelectField label="按学科筛选" value={subjectFilter} onChange={setSubjectFilter} options={['全部', ...STUDY_SUBJECTS]} />
+        </div>
+        <div className="max-h-56 space-y-3 overflow-y-auto pr-1">
+          {!filteredTasks.length ? (
+            <EmptyPanel icon={ListFilter} title="没有符合条件的任务" description="调整筛选条件，或先添加一条学习任务。" />
+          ) : filteredTasks.map((task) => (
+            <TaskRow key={task.id} task={task} onStatusChange={updateTaskStatus} onDelete={deleteTask} compact />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <section className="overflow-hidden rounded-2xl bg-white shadow-glass transition duration-300 hover:shadow-lift">
-      <button
-        type="button"
-        className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
-        onClick={() => setOpenPanel(open ? '' : id)}
-        aria-expanded={open}
-      >
-        <span className="inline-flex min-w-0 items-center gap-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-muted text-ink/60">
-            <Icon className="h-4 w-4" />
-          </span>
-          <span className="truncate text-base font-black text-ink">{title}</span>
-        </span>
-        <ChevronDown className={`h-4 w-4 shrink-0 text-ink/45 transition ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open ? (
-        <div className="border-t border-line px-5 py-4">
-          {children}
+    <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
+      {!subjectStats.length ? (
+        <p className="text-sm leading-6 text-ink/55">添加任务后，这里会显示各学科完成进度。</p>
+      ) : subjectStats.map((item) => (
+        <div key={item.subject} className="rounded-xl border border-line bg-muted p-4">
+          <div className="mb-2 flex items-center justify-between text-sm">
+            <span className="font-semibold text-ink">{item.subject}</span>
+            <span className="text-ink/55">{item.completed}/{item.total}</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-white">
+            <span className="block h-full rounded-full bg-ink" style={{ width: `${Math.round((item.completed / item.total) * 100)}%` }} />
+          </div>
         </div>
-      ) : null}
-    </section>
+      ))}
+    </div>
   );
 }
 
