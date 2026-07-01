@@ -1,6 +1,7 @@
 import {
   Bot,
   CalendarDays,
+  ChevronDown,
   ClipboardList,
   FileText,
   Lightbulb,
@@ -12,7 +13,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import GlassCard from '../components/GlassCard';
 import {
   generateDailyLog,
@@ -61,6 +62,69 @@ const priorityStyles = {
   高: 'border-rose-200 bg-rose-50 text-rose-700',
 };
 
+const PLAN_INTENT_PATTERN = /计划|安排|规划|制定|怎么学|今天学|今日学习|学习表|复习表|预习表|任务表|帮我排|帮我列|帮我拆|学习任务|学习日程/;
+const NOISE_LINE_PATTERN = /^(可以|好的|当然|没问题|我会|我先|下面|建议|注意|如果|最后|总结|别忘|你可以|我们先|现在最容易)/;
+
+const stripMarkdown = (value) => String(value || '')
+  .replace(/^#{1,6}\s*/, '')
+  .replace(/^[-*]\s+/, '')
+  .replace(/^\d+[.、]\s*/, '')
+  .replace(/^\[[ xX]\]\s*/, '')
+  .replace(/\*\*/g, '')
+  .replace(/[`>|]/g, '')
+  .trim();
+
+const detectSubject = (text) => STUDY_SUBJECTS.find((subject) => text.includes(subject)) || '';
+
+const inferSubjectForTask = (line, question, fallbackSubject) => (
+  detectSubject(line) || detectSubject(question) || fallbackSubject || '英语'
+);
+
+const inferPriorityForTask = (line, index) => {
+  if (/重点|优先|先做|先完成|紧急|考试|截止|必须|高优先级/.test(line) || index === 0) return '高';
+  if (/简单|轻量|复盘|预习|整理|回顾|低/.test(line)) return '低';
+  return '中';
+};
+
+const buildTasksFromAiPlan = ({ question, answer, today, existingTasks }) => {
+  if (!PLAN_INTENT_PATTERN.test(question)) return [];
+
+  const fallbackSubject = detectSubject(`${question}\n${answer}`);
+  const existingKeys = new Set(existingTasks.map((task) => `${task.dueDate}|${task.title.trim()}`));
+  const rawLines = String(answer || '').split('\n');
+  const candidates = rawLines
+    .map((line) => stripMarkdown(line))
+    .map((line) => line.replace(/^(今日任务|任务|步骤|第[一二三四五六七八九十]步)[:：]\s*/, '').trim())
+    .filter((line) => line.length >= 6 && line.length <= 64)
+    .filter((line) => !NOISE_LINE_PATTERN.test(line))
+    .filter((line) => !/日报|周报|我是AI学习助手|AI学习助手/.test(line))
+    .filter((line) => /分钟|小时|完成|练|背|读|写|看|复习|预习|整理|错题|单词|阅读|作文|数学|英语|语文|科学|化学|题|课本|知识点|计划/.test(line))
+    .slice(0, 6);
+
+  const unique = [];
+  const seen = new Set();
+  candidates.forEach((line) => {
+    const title = line
+      .replace(/。$/, '')
+      .replace(/^先\s*/, '')
+      .slice(0, 42)
+      .trim();
+    const key = `${today}|${title}`;
+    if (!title || seen.has(title) || existingKeys.has(key)) return;
+    seen.add(title);
+    unique.push(title);
+  });
+
+  return unique.map((title, index) => buildStudyTask({
+    title,
+    description: `由 AI 学习计划自动生成。\n原计划：${title}`,
+    subject: inferSubjectForTask(title, question, fallbackSubject),
+    priority: inferPriorityForTask(title, index),
+    status: '未开始',
+    dueDate: today,
+  }));
+};
+
 const formatDateTime = (value) => {
   if (!value) return '未记录';
   return new Intl.DateTimeFormat('zh-CN', {
@@ -83,12 +147,14 @@ export default function StudyAssistantPage() {
   const [form, setForm] = useState(emptyForm);
   const [statusFilter, setStatusFilter] = useState('全部');
   const [subjectFilter, setSubjectFilter] = useState('全部');
+  const [openPanel, setOpenPanel] = useState('add');
   const [aiSuggestion, setAiSuggestion] = useState('点击生成后，我会根据任务优先级、截止时间和完成状态给出今天的学习安排。');
   const [weeklyReport, setWeeklyReport] = useState('');
   const [chatMessages, setChatMessages] = useState(initialChatMessages);
   const [chatInput, setChatInput] = useState('');
   const [aiError, setAiError] = useState('');
   const [loadingAction, setLoadingAction] = useState('');
+  const chatScrollRef = useRef(null);
 
   const today = getLocalDateKey();
 
@@ -99,6 +165,13 @@ export default function StudyAssistantPage() {
   useEffect(() => {
     saveStudyLogs(logs);
   }, [logs]);
+
+  useEffect(() => {
+    chatScrollRef.current?.scrollTo({
+      top: chatScrollRef.current.scrollHeight,
+      behavior: 'smooth',
+    });
+  }, [chatMessages]);
 
   const todayTasks = useMemo(() => getTodayTasks(tasks, today), [tasks, today]);
   const filteredTasks = useMemo(() => tasks.filter((task) => {
@@ -123,6 +196,15 @@ export default function StudyAssistantPage() {
     total: tasks.filter((task) => task.subject === subject).length,
     completed: tasks.filter((task) => task.subject === subject && task.status === '已完成').length,
   })).filter((item) => item.total > 0), [tasks]);
+  const todayProgress = useMemo(() => {
+    const completed = todayTasks.filter((task) => task.status === '已完成').length;
+    const total = todayTasks.length;
+    return {
+      completed,
+      total,
+      percent: total ? Math.round((completed / total) * 100) : 0,
+    };
+  }, [todayTasks]);
 
   const latestLog = logs.find((log) => log.date === today) || logs[0];
 
@@ -199,9 +281,9 @@ export default function StudyAssistantPage() {
     runAiAction('chat', async () => {
       let streamedAnswer = '';
       await streamChatWithStudyAssistant({
-        messages: nextMessages.slice(-8),
+        messages: nextMessages.slice(-4),
         question,
-        tasks,
+        tasks: tasks.slice(0, 8),
         date: today,
         onDelta: (chunk) => {
           streamedAnswer += chunk;
@@ -212,232 +294,223 @@ export default function StudyAssistantPage() {
           )));
         },
       });
+
+      const plannedTasks = buildTasksFromAiPlan({
+        question,
+        answer: streamedAnswer,
+        today,
+        existingTasks: tasks,
+      });
+
+      if (plannedTasks.length) {
+        setTasks((current) => [...plannedTasks, ...current]);
+        setChatMessages((current) => [
+          ...current,
+          {
+            role: 'assistant',
+            content: `我已经把这份计划拆成 ${plannedTasks.length} 个今日任务，放到左侧“今日学习任务”里了。你每完成一个，就把状态改成“已完成”，上面的进度会实时更新。`,
+          },
+        ]);
+      }
     });
   };
 
   return (
-    <main className="mx-auto min-h-screen max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mb-7 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+    <main className="mx-auto flex min-h-[calc(100vh-86px)] max-w-7xl flex-col gap-4 overflow-hidden px-4 py-4 sm:px-6 lg:h-[calc(100vh-86px)] lg:px-8">
+      <div className="flex shrink-0 flex-col justify-between gap-3 lg:flex-row lg:items-center">
         <div>
-          <p className="text-sm font-medium text-ink/60">AI Study Task Assistant</p>
-          <h1 className="mt-3 text-4xl font-semibold text-ink sm:text-5xl">AI学习任务助手</h1>
-          <p className="mt-4 max-w-3xl text-base leading-7 text-ink/60">
-            记录每天的学习任务，跟踪状态，并通过后端 AI 接口生成任务优化、今日建议、学习日报和周报。
-          </p>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink/45">AI Study Task Assistant</p>
+          <h1 className="mt-1 text-3xl font-black text-ink sm:text-4xl">AI学习任务助手</h1>
         </div>
-        <div className="rounded-2xl bg-white px-5 py-4 text-sm text-ink/70 shadow-glass">
-          今日日期：{today} · 本地数据自动保存
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:min-w-[520px]">
+          {stats.map((item) => (
+            <div key={item.label} className="rounded-xl border border-line bg-white px-3 py-2 shadow-sm">
+              <p className="text-xs font-semibold text-ink/45">{item.label}</p>
+              <p className="mt-1 text-xl font-black text-ink">{item.value}</p>
+            </div>
+          ))}
         </div>
       </div>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map((item) => (
-          <GlassCard key={item.label} className="p-5">
-            <p className="text-sm font-semibold text-ink/55">{item.label}</p>
-            <p className="mt-3 text-3xl font-black text-ink">{item.value}</p>
-          </GlassCard>
-        ))}
-      </section>
-
-      <section className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.08fr)_minmax(360px,0.92fr)]">
-        <div className="grid gap-6">
-          <GlassCard className="p-6">
-            <div className="mb-5 flex items-start justify-between gap-4">
-              <div>
-                <p className="text-sm font-bold uppercase tracking-[0.18em] text-ink/45">Today</p>
-                <h2 className="mt-2 text-2xl font-black text-ink">今日学习任务</h2>
-              </div>
-              <span className="tag">{todayTasks.length} 项</span>
-            </div>
-            <div className="grid gap-3">
-              {!todayTasks.length ? (
-                <EmptyPanel icon={CalendarDays} title="今天还没有任务" description="添加任务并设置今天为截止时间后，会显示在这里。" />
-              ) : todayTasks.slice(0, 5).map((task) => (
-                <TaskRow key={task.id} task={task} onStatusChange={updateTaskStatus} onDelete={deleteTask} compact />
-              ))}
-            </div>
-          </GlassCard>
-
-          <GlassCard className="p-6">
-            <div className="mb-5 flex items-start justify-between gap-4">
-              <div>
-                <p className="text-sm font-bold uppercase tracking-[0.18em] text-ink/45">Add Task</p>
-                <h2 className="mt-2 text-2xl font-black text-ink">添加学习任务</h2>
-              </div>
-              <Plus className="h-6 w-6 text-ink/45" />
-            </div>
-            <form onSubmit={addTask} className="grid gap-4">
-              <div className="grid gap-2">
-                <label className="field-label" htmlFor="study-title">任务标题</label>
-                <input id="study-title" className="control" value={form.title} onChange={(event) => updateForm('title', event.target.value)} placeholder="例如：完成英语阅读理解练习" required />
-              </div>
-              <div className="grid gap-2">
-                <label className="field-label" htmlFor="study-description">任务描述</label>
-                <textarea id="study-description" className="control min-h-28 resize-y leading-6" value={form.description} onChange={(event) => updateForm('description', event.target.value)} placeholder="写下要学习的内容、练习数量或复盘要求" />
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                <SelectField label="学科类型" value={form.subject} onChange={(value) => updateForm('subject', value)} options={STUDY_SUBJECTS} />
-                <SelectField label="优先级" value={form.priority} onChange={(value) => updateForm('priority', value)} options={TASK_PRIORITIES} />
-                <SelectField label="状态" value={form.status} onChange={(value) => updateForm('status', value)} options={TASK_STATUSES} />
-                <div className="grid gap-2">
-                  <label className="field-label" htmlFor="study-due">截止时间</label>
-                  <input id="study-due" type="date" className="control" value={form.dueDate} onChange={(event) => updateForm('dueDate', event.target.value)} />
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-3">
-                <button type="submit" className="btn-primary">
-                  <Plus className="h-4 w-4" />
-                  添加任务
-                </button>
-                <button type="button" onClick={optimizeFormDescription} disabled={!form.title.trim() || loadingAction === 'optimize'} className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50">
-                  {loadingAction === 'optimize' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                  AI优化任务描述
-                </button>
-              </div>
-            </form>
-          </GlassCard>
-        </div>
-
-        <div className="grid content-start gap-6">
-          <GlassCard className="p-6">
-            <div className="mb-4 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-bold uppercase tracking-[0.18em] text-ink/45">Free Chat</p>
-                <h2 className="mt-2 text-2xl font-black text-ink">AI学习助手</h2>
-              </div>
-              <MessagesSquare className="h-7 w-7 text-ink/55" />
-            </div>
-            <div className="grid max-h-[420px] min-h-[280px] content-start gap-3 overflow-y-auto rounded-xl border border-line bg-muted p-3">
-              {chatMessages.map((message, index) => {
-                const fromUser = message.role === 'user';
-                return (
-                  <div key={`${message.role}-${index}-${message.content.slice(0, 8)}`} className={`flex ${fromUser ? 'justify-end' : 'justify-start'}`}>
-                    <div className={`max-w-[86%] rounded-xl px-3 py-2 text-sm leading-6 ${fromUser ? 'bg-ink text-milk' : 'border border-line bg-white text-ink/70'}`}>
-                      {message.content ? <MarkdownText content={message.content} /> : (
-                        <span className="inline-flex items-center gap-2 text-ink/55">
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          正在思考...
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <form onSubmit={sendChatMessage} className="mt-4 flex gap-2">
-              <input
-                className="control min-w-0 flex-1"
-                value={chatInput}
-                onChange={(event) => setChatInput(event.target.value)}
-                placeholder="自由聊天，或问学习计划、作业、复盘..."
-              />
-              <button type="submit" className="btn-primary h-10 px-3" disabled={!chatInput.trim() || loadingAction === 'chat'} aria-label="发送学习问题">
-                {loadingAction === 'chat' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-              </button>
-            </form>
-            {aiError ? (
-              <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm leading-6 text-rose-700">
-                {aiError}
-              </p>
-            ) : null}
-          </GlassCard>
-
-          <GlassCard className="p-6">
-            <div className="mb-4 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-bold uppercase tracking-[0.18em] text-ink/45">AI Coach</p>
-                <h2 className="mt-2 text-2xl font-black text-ink">AI建议区域</h2>
-              </div>
-              <Bot className="h-7 w-7 text-ink/55" />
-            </div>
-            <div className="rounded-xl border border-line bg-muted p-4 text-sm leading-7 text-ink/70">
-              <MarkdownText content={aiSuggestion} />
-            </div>
-            <div className="mt-4 flex flex-wrap gap-3">
-              <button type="button" onClick={createDailySuggestion} className="btn-primary" disabled={loadingAction === 'suggestion'}>
-                {loadingAction === 'suggestion' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lightbulb className="h-4 w-4" />}
-                生成今日学习建议
-              </button>
-              <button type="button" onClick={createDailyLog} className="btn-secondary" disabled={loadingAction === 'dailyLog'}>
-                {loadingAction === 'dailyLog' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
-                生成学习日报
-              </button>
-            </div>
-          </GlassCard>
-
-          <GlassCard className="p-6">
-            <div className="mb-4 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-bold uppercase tracking-[0.18em] text-ink/45">Learning Log</p>
-                <h2 className="mt-2 text-2xl font-black text-ink">学习日志区域</h2>
-              </div>
-              <ClipboardList className="h-7 w-7 text-ink/55" />
-            </div>
-            {latestLog ? (
-              <article className="rounded-xl border border-line bg-white p-4">
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <span className="tag">{latestLog.date}</span>
-                  <span className="text-xs text-ink/45">{formatDateTime(latestLog.createdAt)}</span>
-                </div>
-                <div className="text-sm leading-7 text-ink/70">
-                  <MarkdownText content={latestLog.content} />
-                </div>
-              </article>
-            ) : (
-              <EmptyPanel icon={FileText} title="还没有学习日志" description="完成任务后点击生成学习日报，每天会保留一条日志。" />
-            )}
-            <button type="button" onClick={createWeeklyReport} className="btn-primary mt-4 w-full" disabled={loadingAction === 'weeklyReport'}>
-              {loadingAction === 'weeklyReport' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-              生成学习周报
-            </button>
-            {weeklyReport ? (
-              <div className="mt-4 rounded-xl border border-line bg-muted p-4 text-sm leading-7 text-ink/70">
-                <MarkdownText content={weeklyReport} />
-              </div>
-            ) : null}
-          </GlassCard>
-
-          <GlassCard className="p-6">
-            <h2 className="text-xl font-black text-ink">学科分类统计</h2>
-            <div className="mt-4 grid gap-3">
-              {!subjectStats.length ? (
-                <p className="text-sm leading-6 text-ink/55">添加任务后，这里会显示各学科完成进度。</p>
-              ) : subjectStats.map((item) => (
-                <div key={item.subject}>
-                  <div className="mb-2 flex items-center justify-between text-sm">
-                    <span className="font-semibold text-ink">{item.subject}</span>
-                    <span className="text-ink/55">{item.completed}/{item.total}</span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-muted">
-                    <span className="block h-full rounded-full bg-ink" style={{ width: `${Math.round((item.completed / item.total) * 100)}%` }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </GlassCard>
-        </div>
-      </section>
-
-      <section className="mt-6">
-        <GlassCard className="p-6">
-          <div className="mb-5 flex flex-col justify-between gap-4 xl:flex-row xl:items-end">
+      <section className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)_360px]">
+        <GlassCard className="flex min-h-[420px] flex-col overflow-hidden p-5 lg:min-h-0">
+          <div className="mb-4 flex shrink-0 items-start justify-between gap-4">
             <div>
-              <p className="text-sm font-bold uppercase tracking-[0.18em] text-ink/45">All Tasks</p>
-              <h2 className="mt-2 text-2xl font-black text-ink">任务列表</h2>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink/45">Today</p>
+              <h2 className="mt-2 text-2xl font-black text-ink">今日学习任务</h2>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <SelectField label="按状态筛选" value={statusFilter} onChange={setStatusFilter} options={['全部', ...TASK_STATUSES]} />
-              <SelectField label="按学科筛选" value={subjectFilter} onChange={setSubjectFilter} options={['全部', ...STUDY_SUBJECTS]} />
-            </div>
+            <span className="tag">{todayTasks.length} 项</span>
           </div>
-          <div className="grid gap-3">
-            {!filteredTasks.length ? (
-              <EmptyPanel icon={ListFilter} title="没有符合条件的任务" description="调整筛选条件，或先添加一条学习任务。" />
-            ) : filteredTasks.map((task) => (
-              <TaskRow key={task.id} task={task} onStatusChange={updateTaskStatus} onDelete={deleteTask} />
+          <div className="mb-4 shrink-0 rounded-xl border border-line bg-muted p-4">
+            <div className="mb-2 flex items-center justify-between text-sm">
+              <span className="font-semibold text-ink">实时进度</span>
+              <span className="text-ink/60">{todayProgress.completed}/{todayProgress.total} · {todayProgress.percent}%</span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-white">
+              <span className="block h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${todayProgress.percent}%` }} />
+            </div>
+            <p className="mt-2 text-xs leading-5 text-ink/50">让 AI 制定计划后，任务会自动生成在这里。</p>
+          </div>
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+            {!todayTasks.length ? (
+              <EmptyPanel icon={CalendarDays} title="今天还没有任务" description="直接让 AI 帮你制定今日计划，任务会自动出现在这里。" />
+            ) : todayTasks.map((task) => (
+              <TaskRow key={task.id} task={task} onStatusChange={updateTaskStatus} onDelete={deleteTask} compact />
             ))}
           </div>
         </GlassCard>
+
+        <GlassCard className="flex min-h-[520px] flex-col overflow-hidden p-5 lg:min-h-0">
+          <div className="mb-4 flex shrink-0 items-center justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink/45">Free Chat</p>
+              <h2 className="mt-2 text-2xl font-black text-ink">AI学习助手</h2>
+            </div>
+            <MessagesSquare className="h-7 w-7 text-ink/55" />
+          </div>
+          <div ref={chatScrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto rounded-xl border border-line bg-muted p-3">
+            {chatMessages.map((message, index) => {
+              const fromUser = message.role === 'user';
+              return (
+                <div key={`${message.role}-${index}-${message.content.slice(0, 8)}`} className={`flex ${fromUser ? 'justify-end' : 'justify-start'}`}>
+                  <div className={`max-w-[88%] rounded-xl px-3 py-2 text-sm leading-6 ${fromUser ? 'bg-ink text-milk' : 'border border-line bg-white text-ink/70'}`}>
+                    {message.content ? <MarkdownText content={message.content} /> : (
+                      <span className="inline-flex items-center gap-2 text-ink/55">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        正在思考...
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <form onSubmit={sendChatMessage} className="mt-4 flex shrink-0 gap-2">
+            <input
+              className="control min-w-0 flex-1"
+              value={chatInput}
+              onChange={(event) => setChatInput(event.target.value)}
+              placeholder="让它制定计划，或直接聊天..."
+            />
+            <button type="submit" className="btn-primary h-10 px-3" disabled={!chatInput.trim() || loadingAction === 'chat'} aria-label="发送学习问题">
+              {loadingAction === 'chat' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            </button>
+          </form>
+          {aiError ? (
+            <p className="mt-3 shrink-0 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm leading-6 text-rose-700">
+              {aiError}
+            </p>
+          ) : null}
+        </GlassCard>
+
+        <aside className="min-h-[420px] overflow-y-auto pr-1 lg:min-h-0">
+          <div className="grid gap-3">
+            <AccordionPanel id="add" title="添加学习任务" icon={Plus} openPanel={openPanel} setOpenPanel={setOpenPanel}>
+              <form onSubmit={addTask} className="grid gap-3">
+                <div className="grid gap-2">
+                  <label className="field-label" htmlFor="study-title">任务标题</label>
+                  <input id="study-title" className="control" value={form.title} onChange={(event) => updateForm('title', event.target.value)} placeholder="例如：完成英语阅读理解练习" required />
+                </div>
+                <div className="grid gap-2">
+                  <label className="field-label" htmlFor="study-description">任务描述</label>
+                  <textarea id="study-description" className="control min-h-24 resize-y leading-6" value={form.description} onChange={(event) => updateForm('description', event.target.value)} placeholder="写下学习内容、练习数量或复盘要求" />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                  <SelectField label="学科类型" value={form.subject} onChange={(value) => updateForm('subject', value)} options={STUDY_SUBJECTS} />
+                  <SelectField label="优先级" value={form.priority} onChange={(value) => updateForm('priority', value)} options={TASK_PRIORITIES} />
+                  <SelectField label="状态" value={form.status} onChange={(value) => updateForm('status', value)} options={TASK_STATUSES} />
+                  <div className="grid gap-2">
+                    <label className="field-label" htmlFor="study-due">截止时间</label>
+                    <input id="study-due" type="date" className="control" value={form.dueDate} onChange={(event) => updateForm('dueDate', event.target.value)} />
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="submit" className="btn-primary">
+                    <Plus className="h-4 w-4" />
+                    添加任务
+                  </button>
+                  <button type="button" onClick={optimizeFormDescription} disabled={!form.title.trim() || loadingAction === 'optimize'} className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50">
+                    {loadingAction === 'optimize' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                    AI优化
+                  </button>
+                </div>
+              </form>
+            </AccordionPanel>
+
+            <AccordionPanel id="coach" title="AI建议与日报" icon={Bot} openPanel={openPanel} setOpenPanel={setOpenPanel}>
+              <div className="max-h-56 overflow-y-auto rounded-xl border border-line bg-muted p-4 text-sm leading-7 text-ink/70">
+                <MarkdownText content={aiSuggestion} />
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" onClick={createDailySuggestion} className="btn-primary" disabled={loadingAction === 'suggestion'}>
+                  {loadingAction === 'suggestion' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lightbulb className="h-4 w-4" />}
+                  今日建议
+                </button>
+                <button type="button" onClick={createDailyLog} className="btn-secondary" disabled={loadingAction === 'dailyLog'}>
+                  {loadingAction === 'dailyLog' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+                  学习日报
+                </button>
+              </div>
+            </AccordionPanel>
+
+            <AccordionPanel id="log" title="学习日志与周报" icon={ClipboardList} openPanel={openPanel} setOpenPanel={setOpenPanel}>
+              {latestLog ? (
+                <article className="max-h-56 overflow-y-auto rounded-xl border border-line bg-white p-4">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <span className="tag">{latestLog.date}</span>
+                    <span className="text-xs text-ink/45">{formatDateTime(latestLog.createdAt)}</span>
+                  </div>
+                  <div className="text-sm leading-7 text-ink/70">
+                    <MarkdownText content={latestLog.content} />
+                  </div>
+                </article>
+              ) : (
+                <EmptyPanel icon={FileText} title="还没有学习日志" description="完成任务后生成日报，这里会保留每天记录。" />
+              )}
+              <button type="button" onClick={createWeeklyReport} className="btn-primary mt-3 w-full" disabled={loadingAction === 'weeklyReport'}>
+                {loadingAction === 'weeklyReport' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                生成学习周报
+              </button>
+              {weeklyReport ? (
+                <div className="mt-3 max-h-60 overflow-y-auto rounded-xl border border-line bg-muted p-4 text-sm leading-7 text-ink/70">
+                  <MarkdownText content={weeklyReport} />
+                </div>
+              ) : null}
+            </AccordionPanel>
+
+            <AccordionPanel id="tasks" title="全部任务" icon={ListFilter} openPanel={openPanel} setOpenPanel={setOpenPanel}>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                <SelectField label="按状态筛选" value={statusFilter} onChange={setStatusFilter} options={['全部', ...TASK_STATUSES]} />
+                <SelectField label="按学科筛选" value={subjectFilter} onChange={setSubjectFilter} options={['全部', ...STUDY_SUBJECTS]} />
+              </div>
+              <div className="mt-3 max-h-72 space-y-3 overflow-y-auto pr-1">
+                {!filteredTasks.length ? (
+                  <EmptyPanel icon={ListFilter} title="没有符合条件的任务" description="调整筛选条件，或先添加一条学习任务。" />
+                ) : filteredTasks.map((task) => (
+                  <TaskRow key={task.id} task={task} onStatusChange={updateTaskStatus} onDelete={deleteTask} compact />
+                ))}
+              </div>
+            </AccordionPanel>
+
+            <AccordionPanel id="subjects" title="学科分类统计" icon={ClipboardList} openPanel={openPanel} setOpenPanel={setOpenPanel}>
+              <div className="grid gap-3">
+                {!subjectStats.length ? (
+                  <p className="text-sm leading-6 text-ink/55">添加任务后，这里会显示各学科完成进度。</p>
+                ) : subjectStats.map((item) => (
+                  <div key={item.subject}>
+                    <div className="mb-2 flex items-center justify-between text-sm">
+                      <span className="font-semibold text-ink">{item.subject}</span>
+                      <span className="text-ink/55">{item.completed}/{item.total}</span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-muted">
+                      <span className="block h-full rounded-full bg-ink" style={{ width: `${Math.round((item.completed / item.total) * 100)}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </AccordionPanel>
+          </div>
+        </aside>
       </section>
     </main>
   );
@@ -451,6 +524,34 @@ function SelectField({ label, value, onChange, options }) {
         {options.map((option) => <option key={option} value={option}>{option}</option>)}
       </select>
     </div>
+  );
+}
+
+function AccordionPanel({ id, title, icon: Icon, openPanel, setOpenPanel, children }) {
+  const open = openPanel === id;
+
+  return (
+    <section className="overflow-hidden rounded-2xl bg-white shadow-glass transition duration-300 hover:shadow-lift">
+      <button
+        type="button"
+        className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
+        onClick={() => setOpenPanel(open ? '' : id)}
+        aria-expanded={open}
+      >
+        <span className="inline-flex min-w-0 items-center gap-3">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-muted text-ink/60">
+            <Icon className="h-4 w-4" />
+          </span>
+          <span className="truncate text-base font-black text-ink">{title}</span>
+        </span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-ink/45 transition ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open ? (
+        <div className="border-t border-line px-5 py-4">
+          {children}
+        </div>
+      ) : null}
+    </section>
   );
 }
 

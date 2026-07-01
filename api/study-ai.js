@@ -17,7 +17,7 @@ const ACTION_PROMPTS = {
   },
   chatWithAssistant: {
     title: '学习助手对话',
-    instruction: '你可以和学生自由聊天，但要始终清楚自己的身份是“AI学习助手”。你的聊天风格要温柔、耐心、能共情、能读懂用户话里的情绪和潜台词。先接住用户的感受，再理解用户真正想表达什么，最后给轻柔可执行的建议。你不仅要安慰用户，也要能帮用户解决实际问题：学习规划、学科问题、拖延、时间安排、人际困扰、选择困难、生活小问题、情绪鼓励和普通闲聊。遇到问题时，给 1-3 个清楚的小方案，并指出最容易开始的第一步。',
+    instruction: '你可以和学生自由聊天，但要始终清楚自己的身份是“AI学习助手”。你的聊天风格要温柔、耐心、能共情、能读懂用户话里的情绪和潜台词。先接住用户的感受，再理解用户真正想表达什么，最后给轻柔可执行的建议。你不仅要安慰用户，也要能帮用户解决实际问题：学习规划、学科问题、拖延、时间安排、人际困扰、选择困难、生活小问题、情绪鼓励和普通闲聊。遇到问题时，给 1-3 个清楚的小方案，并指出最容易开始的第一步。如果用户让你制定、安排、规划学习计划，请先用一句自然的话回应，然后输出 3-6 条 Markdown 列表任务；每条任务要包含学科或学习动作、具体内容、建议时长，方便系统自动加入今日任务。',
   },
 };
 
@@ -840,6 +840,7 @@ const streamPlainText = (response, text) => {
   response.setHeader('Content-Type', 'text/plain; charset=utf-8');
   response.setHeader('Cache-Control', 'no-cache, no-transform');
   response.setHeader('X-Accel-Buffering', 'no');
+  response.flushHeaders?.();
   response.write(text);
   response.end();
 };
@@ -870,8 +871,8 @@ const streamOpenAICompatibleChat = async ({ response, apiKey, action, payload })
     body: JSON.stringify({
       model,
       messages: buildChatMessages({ action, payload }),
-      temperature: 0.5,
-      max_tokens: 700,
+      temperature: 0.45,
+      max_tokens: 520,
       stream: true,
     }),
   });
@@ -892,6 +893,7 @@ const streamOpenAICompatibleChat = async ({ response, apiKey, action, payload })
   response.setHeader('Content-Type', 'text/plain; charset=utf-8');
   response.setHeader('Cache-Control', 'no-cache, no-transform');
   response.setHeader('X-Accel-Buffering', 'no');
+  response.flushHeaders?.();
 
   const reader = apiResponse.body?.getReader();
   if (!reader) {
