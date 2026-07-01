@@ -24,7 +24,7 @@ export default function LogoMark({ className = '', showBars = true }) {
       viewBox="0 0 275 128"
       className={className}
       role="img"
-      aria-label="AI学科导航台 Logo"
+      aria-label="学科导航台 Logo"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
     >

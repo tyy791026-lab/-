@@ -27,7 +27,7 @@ export default function Dashboard({ tasks, resources, submissions, onNavigate, o
               <span className="h-1.5 w-1.5 rounded-full bg-ink/45" />
               AI 学科学习平台
             </p>
-            <h1 className="hero-title mt-24 whitespace-nowrap text-[clamp(2.8rem,9.5vw,8rem)] leading-none text-ink sm:mt-28">AI学科导航台</h1>
+            <h1 className="hero-title mt-24 whitespace-nowrap text-[clamp(2.8rem,9.5vw,8rem)] leading-none text-ink sm:mt-28">学科导航台</h1>
             <p className="mx-auto mt-9 max-w-3xl text-lg font-light leading-9 text-ink/56 sm:text-2xl">
               面向老师和学生的 AI 学习生产台。老师建设图谱、布置任务，学生记录过程、提交成果。
             </p>
