@@ -190,11 +190,11 @@ const compactTask = (task) => {
 };
 
 const inferStudyIntent = (text) => {
-  if (/不会|不懂|怎么|为什么|题|作业|公式|单词|作文|阅读|数学|英语|语文|化学|科学|答案|解题/i.test(text)) {
-    return 'subject-help';
-  }
   if (/计划|安排|先做|怎么学|复习|预习|考试|任务|学习|今天做什么/i.test(text)) {
     return 'planning';
+  }
+  if (/不会|不懂|怎么|为什么|题|作业|公式|单词|作文|阅读|数学|英语|语文|化学|科学|答案|解题/i.test(text)) {
+    return 'subject-help';
   }
   if (/累|烦|不想|焦虑|压力|崩|难受|emo|摆烂|拖延|没动力/i.test(text)) {
     return 'emotion';
@@ -220,10 +220,28 @@ const inferSubject = (text, tasks = []) => {
 
 const buildPlanReply = ({ text, taskQueue }) => {
   if (!taskQueue.length) {
+    const mentionedSubjects = ['英语', '数学', '语文', '科学', '化学'].filter((subject) => text.includes(subject));
+    const subjects = mentionedSubjects.length ? mentionedSubjects : ['英语', '数学'];
+    const taskLines = subjects.flatMap((subject, index) => {
+      if (subject === '英语') {
+        return [
+          '- 英语：背 15 个高频单词，并用 3 个词各造一句，建议 20 分钟',
+          '- 英语：完成 1 篇阅读理解，圈出不会的句子，建议 25 分钟',
+        ];
+      }
+      if (subject === '数学') {
+        return [
+          '- 数学：复习今天最容易错的 1 个知识点，建议 15 分钟',
+          '- 数学：完成 6 道同类型练习题，并订正错题，建议 30 分钟',
+        ];
+      }
+      return [`- ${subject}：复习 1 个重点知识点并完成对应练习，建议 ${index === 0 ? 25 : 20} 分钟`];
+    });
+
     return [
-      '可以，我先帮你把今天变得清楚一点。',
-      '你现在还没有记录任务，所以最聪明的做法不是硬排满，而是先写 3 件事：最急的一科、最容易开始的一项、最容易拖的一项。',
-      '发给我以后，我可以直接帮你排顺序。',
+      '可以，我先给你排一个不压迫、能真正开始的今日计划：',
+      ...taskLines.slice(0, 5),
+      '- 最后：用 5 分钟写一句复盘，记录今天最卡的地方',
     ].join('\n');
   }
 
@@ -1059,9 +1077,23 @@ export default async function handler(request, response) {
 
   const apiKey = process.env.AI_API_KEY || process.env.TOKENSHEN_API_KEY || process.env.OPENAI_API_KEY;
   if (!apiKey) {
-    return json(response, 500, {
-      error: 'AI_API_KEY_MISSING',
-      message: '后端没有配置 AI_API_KEY / TOKENSHEN_API_KEY / OPENAI_API_KEY，AI助手无法调用真实模型。',
+    const body = await readBody(request);
+    const { action, payload = {}, stream = false } = body;
+
+    if (!ACTION_PROMPTS[action]) {
+      return json(response, 400, { error: 'UNKNOWN_ACTION', message: '未知的 AI 助手动作。' });
+    }
+
+    const fallbackText = buildMockAiText({ action, payload });
+    if (stream && action === 'chatWithAssistant') {
+      return streamPlainText(response, fallbackText);
+    }
+
+    return json(response, 200, {
+      text: fallbackText,
+      model: 'local-study-assistant-fallback',
+      fallback: true,
+      warning: '本地没有配置 AI_API_KEY / TOKENSHEN_API_KEY / OPENAI_API_KEY，已使用本地学习助手兜底回复。',
     });
   }
 
