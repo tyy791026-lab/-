@@ -1,6 +1,8 @@
 import {
+  Archive,
   BarChart3,
   CalendarDays,
+  CheckCircle2,
   ClipboardList,
   FileText,
   Lightbulb,
@@ -9,10 +11,15 @@ import {
   Loader2,
   MessagesSquare,
   NotebookPen,
+  Pause,
+  Play,
   Plus,
+  RotateCcw,
   Send,
   Sparkles,
+  Timer,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import GlassCard from '../components/GlassCard';
@@ -142,6 +149,12 @@ const getTodayTasks = (tasks, today) => tasks.filter((task) => (
   || task.completedAt?.slice(0, 10) === today
 ));
 
+const formatFocusTime = (seconds) => {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}`;
+};
+
 export default function StudyAssistantPage() {
   const [tasks, setTasks] = useState(() => loadStudyTasks());
   const [logs, setLogs] = useState(() => loadStudyLogs());
@@ -155,6 +168,10 @@ export default function StudyAssistantPage() {
   const [chatInput, setChatInput] = useState('');
   const [aiError, setAiError] = useState('');
   const [loadingAction, setLoadingAction] = useState('');
+  const [collectionOpen, setCollectionOpen] = useState(false);
+  const [focusTaskId, setFocusTaskId] = useState('');
+  const [focusSeconds, setFocusSeconds] = useState(25 * 60);
+  const [focusRunning, setFocusRunning] = useState(false);
   const chatScrollRef = useRef(null);
 
   const today = getLocalDateKey();
@@ -173,6 +190,33 @@ export default function StudyAssistantPage() {
       behavior: 'smooth',
     });
   }, [chatMessages]);
+
+  useEffect(() => {
+    if (!focusRunning) return undefined;
+
+    const timerId = window.setInterval(() => {
+      setFocusSeconds((seconds) => {
+        if (seconds <= 1) {
+          window.clearInterval(timerId);
+          setFocusRunning(false);
+          return 0;
+        }
+        return seconds - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timerId);
+  }, [focusRunning]);
+
+  useEffect(() => {
+    if (!collectionOpen) return undefined;
+
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = originalOverflow;
+    };
+  }, [collectionOpen]);
 
   const todayTasks = useMemo(() => getTodayTasks(tasks, today), [tasks, today]);
   const filteredTasks = useMemo(() => tasks.filter((task) => {
@@ -197,6 +241,7 @@ export default function StudyAssistantPage() {
   }, [todayTasks]);
 
   const latestLog = logs.find((log) => log.date === today) || logs[0];
+  const activeFocusTask = tasks.find((task) => task.id === focusTaskId) || null;
 
   const updateForm = (field, value) => setForm((current) => ({ ...current, [field]: value }));
 
@@ -217,6 +262,22 @@ export default function StudyAssistantPage() {
 
   const deleteTask = (taskId) => {
     setTasks((current) => current.filter((task) => task.id !== taskId));
+    if (focusTaskId === taskId) {
+      setFocusTaskId('');
+      setFocusRunning(false);
+      setFocusSeconds(25 * 60);
+    }
+  };
+
+  const startFocusTask = (taskId) => {
+    setFocusTaskId(taskId);
+    setFocusSeconds(25 * 60);
+    setFocusRunning(true);
+  };
+
+  const resetFocusTimer = () => {
+    setFocusRunning(false);
+    setFocusSeconds(25 * 60);
   };
 
   const runAiAction = async (name, action) => {
@@ -259,6 +320,7 @@ export default function StudyAssistantPage() {
   });
 
   const toolPanels = [
+    { id: 'collection', title: '学习合集', icon: Archive, special: true },
     { id: 'add', title: '添加任务', icon: NotebookPen },
     { id: 'coach', title: 'AI建议', icon: Lightbulb },
     { id: 'log', title: '学习日志', icon: ClipboardList },
@@ -319,14 +381,26 @@ export default function StudyAssistantPage() {
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink/45">AI Study Task Assistant</p>
           <h1 className="mt-1 text-3xl font-black text-ink sm:text-4xl">AI学习任务助手</h1>
+          {activeFocusTask ? (
+            <div className="mt-2 inline-flex items-center gap-2 rounded-full border border-line bg-white px-3 py-1 text-xs font-semibold text-ink/60 shadow-sm">
+              <Timer className="h-3.5 w-3.5" />
+              <span>{focusRunning ? '专注中' : '专注暂停'} · {formatFocusTime(focusSeconds)} · {activeFocusTask.title}</span>
+            </div>
+          ) : null}
         </div>
-        <div className="grid grid-cols-5 gap-2 lg:w-[460px]">
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:w-[560px]">
           {toolPanels.map((tool) => (
             <ToolSquare
               key={tool.id}
               tool={tool}
-              active={openPanel === tool.id}
-              onClick={() => setOpenPanel((current) => (current === tool.id ? '' : tool.id))}
+              active={tool.id === 'collection' ? collectionOpen : openPanel === tool.id}
+              onClick={() => {
+                if (tool.id === 'collection') {
+                  setCollectionOpen(true);
+                  return;
+                }
+                setOpenPanel((current) => (current === tool.id ? '' : tool.id));
+              }}
             />
           ))}
         </div>
@@ -363,26 +437,53 @@ export default function StudyAssistantPage() {
         <GlassCard className="flex min-h-[420px] flex-col overflow-hidden p-5 lg:min-h-0">
           <div className="mb-4 flex shrink-0 items-start justify-between gap-4">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink/45">Today</p>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink/45">Today Queue</p>
               <h2 className="mt-2 text-2xl font-black text-ink">今日学习任务</h2>
             </div>
             <span className="tag">{todayTasks.length} 项</span>
           </div>
-          <div className="mb-4 shrink-0 rounded-xl border border-line bg-muted p-4">
-            <div className="mb-2 flex items-center justify-between text-sm">
-              <span className="font-semibold text-ink">实时进度</span>
-              <span className="text-ink/60">{todayProgress.completed}/{todayProgress.total} · {todayProgress.percent}%</span>
+          <div className="mb-4 grid shrink-0 gap-3 xl:grid-cols-[1fr_190px]">
+            <div className="rounded-xl border border-line bg-muted p-4">
+              <div className="mb-2 flex items-center justify-between text-sm">
+                <span className="font-semibold text-ink">实时进度</span>
+                <span className="text-ink/60">{todayProgress.completed}/{todayProgress.total} · {todayProgress.percent}%</span>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-white">
+                <span className="block h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${todayProgress.percent}%` }} />
+              </div>
+              <p className="mt-2 text-xs leading-5 text-ink/50">让 AI 制定计划后，任务会自动生成在这里。</p>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-white">
-              <span className="block h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${todayProgress.percent}%` }} />
-            </div>
-            <p className="mt-2 text-xs leading-5 text-ink/50">让 AI 制定计划后，任务会自动生成在这里。</p>
+            <FocusTimerCard
+              task={activeFocusTask}
+              seconds={focusSeconds}
+              running={focusRunning}
+              onToggle={() => setFocusRunning((running) => !running)}
+              onReset={resetFocusTimer}
+            />
+          </div>
+          <div className="mb-3 flex shrink-0 flex-wrap gap-2">
+            <button type="button" className="btn-secondary" onClick={() => setCollectionOpen(true)}>
+              <Archive className="h-4 w-4" />
+              打开学习合集
+            </button>
+            <button type="button" className="btn-secondary" onClick={() => setOpenPanel('add')}>
+              <NotebookPen className="h-4 w-4" />
+              快速添加
+            </button>
           </div>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
             {!todayTasks.length ? (
               <EmptyPanel icon={CalendarDays} title="今天还没有任务" description="直接让 AI 帮你制定今日计划，任务会自动出现在这里。" />
             ) : todayTasks.map((task) => (
-              <TaskRow key={task.id} task={task} onStatusChange={updateTaskStatus} onDelete={deleteTask} compact />
+              <TaskRow
+                key={task.id}
+                task={task}
+                onStatusChange={updateTaskStatus}
+                onDelete={deleteTask}
+                onFocus={startFocusTask}
+                focused={focusTaskId === task.id}
+                compact
+              />
             ))}
           </div>
         </GlassCard>
@@ -390,10 +491,15 @@ export default function StudyAssistantPage() {
         <GlassCard className="flex min-h-[520px] flex-col overflow-hidden p-5 lg:min-h-0">
           <div className="mb-4 flex shrink-0 items-center justify-between gap-4">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink/45">Free Chat</p>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink/45">Companion Chat</p>
               <h2 className="mt-2 text-2xl font-black text-ink">AI学习助手</h2>
             </div>
             <MessagesSquare className="h-7 w-7 text-ink/55" />
+          </div>
+          <div className="mb-3 grid shrink-0 grid-cols-3 gap-2">
+            <button type="button" onClick={() => setChatInput('帮我制定今天的学习计划')} className="rounded-xl border border-line bg-muted px-3 py-2 text-xs font-semibold text-ink/60 transition hover:border-ink/25 hover:bg-white">制定计划</button>
+            <button type="button" onClick={() => setChatInput('我现在有点学不进去，你陪我理一下')} className="rounded-xl border border-line bg-muted px-3 py-2 text-xs font-semibold text-ink/60 transition hover:border-ink/25 hover:bg-white">状态调整</button>
+            <button type="button" onClick={() => setChatInput('帮我复盘一下今天的学习')} className="rounded-xl border border-line bg-muted px-3 py-2 text-xs font-semibold text-ink/60 transition hover:border-ink/25 hover:bg-white">学习复盘</button>
           </div>
           <div ref={chatScrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto rounded-xl border border-line bg-muted p-3">
             {chatMessages.map((message, index) => {
@@ -430,6 +536,23 @@ export default function StudyAssistantPage() {
           ) : null}
         </GlassCard>
       </section>
+
+      {collectionOpen ? (
+        <StudyCollectionModal
+          today={today}
+          todayTasks={todayTasks}
+          todayProgress={todayProgress}
+          subjectStats={subjectStats}
+          aiSuggestion={aiSuggestion}
+          latestLog={latestLog}
+          weeklyReport={weeklyReport}
+          activeFocusTask={activeFocusTask}
+          focusSeconds={focusSeconds}
+          onClose={() => setCollectionOpen(false)}
+          onStatusChange={updateTaskStatus}
+          onFocus={startFocusTask}
+        />
+      ) : null}
     </main>
   );
 }
@@ -606,9 +729,164 @@ function ToolPanelContent({
   );
 }
 
-function TaskRow({ task, onStatusChange, onDelete, compact = false }) {
+function FocusTimerCard({ task, seconds, running, onToggle, onReset }) {
   return (
-    <article className="rounded-xl border border-line bg-white p-4">
+    <div className="rounded-xl border border-line bg-white p-4 shadow-sm">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.12em] text-ink/45">
+          <Timer className="h-3.5 w-3.5" />
+          Focus
+        </span>
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${running ? 'bg-emerald-50 text-emerald-700' : 'bg-muted text-ink/50'}`}>
+          {running ? '进行中' : '待开始'}
+        </span>
+      </div>
+      <p className="text-3xl font-black tabular-nums text-ink">{formatFocusTime(seconds)}</p>
+      <p className="mt-1 truncate text-xs text-ink/45">{task ? task.title : '选择任务开始专注'}</p>
+      <div className="mt-3 flex gap-2">
+        <button type="button" onClick={onToggle} disabled={!task && seconds === 25 * 60} className="btn-primary h-8 flex-1 px-2 disabled:cursor-not-allowed disabled:opacity-50">
+          {running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+          {running ? '暂停' : '开始'}
+        </button>
+        <button type="button" onClick={onReset} className="icon-danger h-8 w-8" aria-label="重置专注计时">
+          <RotateCcw className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function StudyCollectionModal({
+  today,
+  todayTasks,
+  todayProgress,
+  subjectStats,
+  aiSuggestion,
+  latestLog,
+  weeklyReport,
+  activeFocusTask,
+  focusSeconds,
+  onClose,
+  onStatusChange,
+  onFocus,
+}) {
+  const unfinished = todayTasks.filter((task) => task.status !== '已完成');
+  const completed = todayTasks.filter((task) => task.status === '已完成');
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-ink/30 px-4 py-6 backdrop-blur-sm">
+      <section className="flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-lift">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-5 py-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink/45">Learning Collection</p>
+            <h2 className="mt-1 text-2xl font-black text-ink">学习合集窗口</h2>
+            <p className="mt-1 text-sm text-ink/50">{today} · 今日完成 {todayProgress.completed}/{todayProgress.total}</p>
+          </div>
+          <button type="button" onClick={onClose} className="icon-danger" aria-label="关闭学习合集">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+          <div className="grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
+            <div className="grid gap-4">
+              <div className="rounded-xl border border-line bg-muted p-4">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h3 className="font-black text-ink">今日任务合集</h3>
+                  <span className="tag">{todayProgress.percent}%</span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-white">
+                  <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${todayProgress.percent}%` }} />
+                </div>
+                <div className="mt-4 grid gap-3">
+                  {!todayTasks.length ? (
+                    <p className="text-sm text-ink/55">今天还没有任务，可以先让 AI 制定计划。</p>
+                  ) : todayTasks.map((task) => (
+                    <div key={task.id} className="flex flex-col gap-3 rounded-xl border border-line bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <div className="mb-1 flex flex-wrap gap-2">
+                          <span className="tag">{task.subject}</span>
+                          <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${statusStyles[task.status]}`}>{task.status}</span>
+                        </div>
+                        <p className="truncate font-semibold text-ink">{task.title}</p>
+                      </div>
+                      <div className="flex shrink-0 gap-2">
+                        <button type="button" onClick={() => onFocus(task.id)} className="btn-secondary h-8 px-3">
+                          <Timer className="h-4 w-4" />
+                          专注
+                        </button>
+                        <button type="button" onClick={() => onStatusChange(task.id, task.status === '已完成' ? '进行中' : '已完成')} className="btn-primary h-8 px-3">
+                          <CheckCircle2 className="h-4 w-4" />
+                          {task.status === '已完成' ? '恢复' : '完成'}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <SummaryBox title="未完成" value={unfinished.length} description={unfinished[0]?.title || '没有积压任务'} />
+                <SummaryBox title="已完成" value={completed.length} description={completed[0]?.title || '完成后会显示在这里'} />
+              </div>
+            </div>
+
+            <div className="grid gap-4">
+              <div className="rounded-xl border border-line bg-white p-4">
+                <h3 className="mb-3 font-black text-ink">当前专注</h3>
+                <p className="text-3xl font-black tabular-nums text-ink">{formatFocusTime(focusSeconds)}</p>
+                <p className="mt-1 text-sm text-ink/50">{activeFocusTask?.title || '还没有选择专注任务'}</p>
+              </div>
+
+              <div className="rounded-xl border border-line bg-white p-4">
+                <h3 className="mb-3 font-black text-ink">学科进度</h3>
+                <div className="grid gap-3">
+                  {!subjectStats.length ? (
+                    <p className="text-sm text-ink/55">暂无学科统计。</p>
+                  ) : subjectStats.map((item) => (
+                    <div key={item.subject}>
+                      <div className="mb-1 flex items-center justify-between text-sm">
+                        <span className="font-semibold text-ink">{item.subject}</span>
+                        <span className="text-ink/50">{item.completed}/{item.total}</span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-muted">
+                        <span className="block h-full rounded-full bg-ink" style={{ width: `${Math.round((item.completed / item.total) * 100)}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="max-h-52 overflow-y-auto rounded-xl border border-line bg-muted p-4 text-sm leading-7 text-ink/70">
+                <h3 className="mb-2 font-black text-ink">AI建议</h3>
+                <MarkdownText content={aiSuggestion} />
+              </div>
+
+              <div className="max-h-52 overflow-y-auto rounded-xl border border-line bg-white p-4 text-sm leading-7 text-ink/70">
+                <h3 className="mb-2 font-black text-ink">学习记录</h3>
+                <MarkdownText content={latestLog?.content || weeklyReport || '还没有生成日志或周报。'} />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function SummaryBox({ title, value, description }) {
+  return (
+    <div className="rounded-xl border border-line bg-white p-4">
+      <p className="text-xs font-bold uppercase tracking-[0.14em] text-ink/40">{title}</p>
+      <p className="mt-2 text-3xl font-black text-ink">{value}</p>
+      <p className="mt-1 truncate text-sm text-ink/50">{description}</p>
+    </div>
+  );
+}
+
+function TaskRow({ task, onStatusChange, onDelete, onFocus, focused = false, compact = false }) {
+  return (
+    <article className={`rounded-xl border bg-white p-4 transition ${focused ? 'border-emerald-300 ring-2 ring-emerald-100' : 'border-line'}`}>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -629,6 +907,12 @@ function TaskRow({ task, onStatusChange, onDelete, compact = false }) {
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {onFocus ? (
+            <button type="button" onClick={() => onFocus(task.id)} className="btn-secondary h-9 px-3">
+              <Timer className="h-4 w-4" />
+              专注
+            </button>
+          ) : null}
           <select className="control h-9 w-auto min-w-28 py-1" value={task.status} onChange={(event) => onStatusChange(task.id, event.target.value)}>
             {TASK_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
           </select>
