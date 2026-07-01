@@ -572,13 +572,33 @@ const buildChatMessages = ({ action, payload }) => {
 
 const normalizeBaseUrl = (baseUrl) => baseUrl?.trim().replace(/\/+$/, '');
 
-const getCompatibleChatUrl = () => {
-  const directUrl = normalizeBaseUrl(process.env.AI_API_URL || process.env.TOKENSHEN_API_URL);
-  if (directUrl) {
-    return directUrl;
+const normalizeCompatibleBaseUrl = (baseUrl) => {
+  const normalized = normalizeBaseUrl(baseUrl);
+  if (!normalized) {
+    return '';
   }
 
-  const baseUrl = normalizeBaseUrl(
+  if (/\/v\d+$/i.test(normalized)
+    || /\/chat\/completions$/i.test(normalized)
+    || /\/responses$/i.test(normalized)
+    || /\/models$/i.test(normalized)) {
+    return normalized;
+  }
+
+  if (/api\.tokenshen\.top$/i.test(normalized)) {
+    return `${normalized}/v1`;
+  }
+
+  return normalized;
+};
+
+const getCompatibleChatUrl = () => {
+  const directUrl = normalizeCompatibleBaseUrl(process.env.AI_API_URL || process.env.TOKENSHEN_API_URL);
+  if (directUrl) {
+    return directUrl.endsWith('/chat/completions') ? directUrl : `${directUrl}/chat/completions`;
+  }
+
+  const baseUrl = normalizeCompatibleBaseUrl(
     process.env.AI_API_BASE_URL
       || process.env.TOKENSHEN_API_BASE_URL
       || process.env.OPENAI_BASE_URL,
@@ -592,12 +612,12 @@ const getCompatibleChatUrl = () => {
 };
 
 const getCompatibleResponsesUrl = () => {
-  const directUrl = normalizeBaseUrl(process.env.AI_RESPONSES_URL || process.env.TOKENSHEN_RESPONSES_URL);
+  const directUrl = normalizeCompatibleBaseUrl(process.env.AI_RESPONSES_URL || process.env.TOKENSHEN_RESPONSES_URL);
   if (directUrl) {
-    return directUrl;
+    return directUrl.endsWith('/responses') ? directUrl : `${directUrl}/responses`;
   }
 
-  const baseUrl = normalizeBaseUrl(
+  const baseUrl = normalizeCompatibleBaseUrl(
     process.env.AI_API_BASE_URL
       || process.env.TOKENSHEN_API_BASE_URL
       || process.env.OPENAI_BASE_URL,
@@ -632,7 +652,7 @@ const getAnthropicMessagesUrl = () => {
 };
 
 const getCompatibleModelsUrl = () => {
-  const baseUrl = normalizeBaseUrl(
+  const baseUrl = normalizeCompatibleBaseUrl(
     process.env.AI_API_BASE_URL
       || process.env.TOKENSHEN_API_BASE_URL
       || process.env.OPENAI_BASE_URL,
