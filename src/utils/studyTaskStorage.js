@@ -1,6 +1,6 @@
 import { STORAGE_KEYS } from './constants';
 
-export const STUDY_SUBJECTS = ['英语', '数学', '语文', '科学', '化学'];
+export const STUDY_SUBJECTS = ['语文', '数学', '英语', '物理', '化学', '生物', '历史', '地理', '政治', '科学', '信息技术', '综合'];
 export const TASK_PRIORITIES = ['低', '中', '高'];
 export const TASK_STATUSES = ['未开始', '进行中', '已完成'];
 

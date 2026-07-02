@@ -85,7 +85,7 @@ const stripMarkdown = (value) => String(value || '')
 const detectSubject = (text) => STUDY_SUBJECTS.find((subject) => text.includes(subject)) || '';
 
 const inferSubjectForTask = (line, question, fallbackSubject) => (
-  detectSubject(line) || detectSubject(question) || fallbackSubject || '英语'
+  detectSubject(line) || detectSubject(question) || fallbackSubject || '综合'
 );
 
 const inferPriorityForTask = (line, index) => {
@@ -97,7 +97,7 @@ const inferPriorityForTask = (line, index) => {
 const buildTasksFromAiPlan = ({ question, answer, today, existingTasks }) => {
   if (!PLAN_INTENT_PATTERN.test(question)) return [];
 
-  const fallbackSubject = detectSubject(`${question}\n${answer}`);
+  const fallbackSubject = detectSubject(`${question}\n${answer}`) || '综合';
   const existingKeys = new Set(existingTasks.map((task) => `${task.dueDate}|${task.title.trim()}`));
   const rawLines = String(answer || '').split('\n');
   const candidates = rawLines
@@ -106,8 +106,8 @@ const buildTasksFromAiPlan = ({ question, answer, today, existingTasks }) => {
     .filter((line) => line.length >= 6 && line.length <= 64)
     .filter((line) => !NOISE_LINE_PATTERN.test(line))
     .filter((line) => !/日报|周报|我是AI学习助手|AI学习助手/.test(line))
-    .filter((line) => /分钟|小时|完成|练|背|读|写|看|复习|预习|整理|错题|单词|阅读|作文|数学|英语|语文|科学|化学|题|课本|知识点|计划/.test(line))
-    .slice(0, 6);
+    .filter((line) => /分钟|小时|完成|练|背|读|写|看|复习|预习|整理|错题|单词|阅读|作文|公式|实验|时间线|概念|材料|地图|编程|语文|数学|英语|物理|化学|生物|历史|地理|政治|科学|信息技术|题|课本|知识点|计划/.test(line))
+    .slice(0, 7);
 
   const unique = [];
   const seen = new Set();
@@ -161,7 +161,7 @@ export default function StudyAssistantPage() {
   const [form, setForm] = useState(emptyForm);
   const [statusFilter, setStatusFilter] = useState('全部');
   const [subjectFilter, setSubjectFilter] = useState('全部');
-  const [openPanel, setOpenPanel] = useState('add');
+  const [openPanel, setOpenPanel] = useState('');
   const [aiSuggestion, setAiSuggestion] = useState('点击生成后，我会根据任务优先级、截止时间和完成状态给出今天的学习安排。');
   const [weeklyReport, setWeeklyReport] = useState('');
   const [chatMessages, setChatMessages] = useState(initialChatMessages);
@@ -376,11 +376,11 @@ export default function StudyAssistantPage() {
   };
 
   return (
-    <main className="mx-auto flex min-h-[calc(100vh-86px)] max-w-7xl flex-col gap-4 overflow-hidden px-4 py-4 sm:px-6 lg:h-[calc(100vh-86px)] lg:px-8">
+    <main className="mx-auto flex min-h-[calc(100vh-86px)] max-w-7xl flex-col gap-3 overflow-hidden px-4 py-3 sm:px-6 lg:h-[calc(100vh-86px)] lg:px-8">
       <div className="flex shrink-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink/45">AI Study Task Assistant</p>
-          <h1 className="mt-1 text-3xl font-black text-ink sm:text-4xl">AI学习任务助手</h1>
+          <h1 className="mt-1 text-2xl font-black text-ink sm:text-3xl">AI学习任务助手</h1>
           {activeFocusTask ? (
             <div className="mt-2 inline-flex items-center gap-2 rounded-full border border-line bg-white px-3 py-1 text-xs font-semibold text-ink/60 shadow-sm">
               <Timer className="h-3.5 w-3.5" />
@@ -388,7 +388,7 @@ export default function StudyAssistantPage() {
             </div>
           ) : null}
         </div>
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:w-[560px]">
+        <div className="flex flex-wrap gap-2 lg:max-w-[640px] lg:justify-end">
           {toolPanels.map((tool) => (
             <ToolSquare
               key={tool.id}
@@ -407,7 +407,7 @@ export default function StudyAssistantPage() {
       </div>
 
       {openPanel ? (
-        <section className="shrink-0 overflow-hidden rounded-2xl bg-white shadow-glass">
+        <section className="shrink-0 overflow-hidden rounded-xl border border-line bg-white shadow-sm">
           <ToolPanelContent
             openPanel={openPanel}
             form={form}
@@ -433,17 +433,17 @@ export default function StudyAssistantPage() {
         </section>
       ) : null}
 
-      <section className="grid min-h-0 flex-1 gap-4 lg:grid-cols-2">
-        <GlassCard className="flex min-h-[420px] flex-col overflow-hidden p-5 lg:min-h-0">
-          <div className="mb-4 flex shrink-0 items-start justify-between gap-4">
+      <section className="grid min-h-0 flex-1 gap-3 lg:grid-cols-2">
+        <GlassCard className="flex min-h-[420px] flex-col overflow-hidden p-4 lg:min-h-0">
+          <div className="mb-3 flex shrink-0 items-start justify-between gap-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink/45">Today Queue</p>
-              <h2 className="mt-2 text-2xl font-black text-ink">今日学习任务</h2>
+              <h2 className="mt-1 text-xl font-black text-ink">今日学习任务</h2>
             </div>
             <span className="tag">{todayTasks.length} 项</span>
           </div>
-          <div className="mb-4 grid shrink-0 gap-3 xl:grid-cols-[1fr_190px]">
-            <div className="rounded-xl border border-line bg-muted p-4">
+          <div className="mb-3 grid shrink-0 gap-3 xl:grid-cols-[1fr_180px]">
+            <div className="rounded-xl border border-line bg-muted p-3">
               <div className="mb-2 flex items-center justify-between text-sm">
                 <span className="font-semibold text-ink">实时进度</span>
                 <span className="text-ink/60">{todayProgress.completed}/{todayProgress.total} · {todayProgress.percent}%</span>
@@ -451,7 +451,7 @@ export default function StudyAssistantPage() {
               <div className="h-2 overflow-hidden rounded-full bg-white">
                 <span className="block h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${todayProgress.percent}%` }} />
               </div>
-              <p className="mt-2 text-xs leading-5 text-ink/50">让 AI 制定计划后，任务会自动生成在这里。</p>
+              <p className="mt-2 text-xs leading-5 text-ink/50">AI 制定计划后会自动生成任务。</p>
             </div>
             <FocusTimerCard
               task={activeFocusTask}
@@ -460,16 +460,6 @@ export default function StudyAssistantPage() {
               onToggle={() => setFocusRunning((running) => !running)}
               onReset={resetFocusTimer}
             />
-          </div>
-          <div className="mb-3 flex shrink-0 flex-wrap gap-2">
-            <button type="button" className="btn-secondary" onClick={() => setCollectionOpen(true)}>
-              <Archive className="h-4 w-4" />
-              打开学习合集
-            </button>
-            <button type="button" className="btn-secondary" onClick={() => setOpenPanel('add')}>
-              <NotebookPen className="h-4 w-4" />
-              快速添加
-            </button>
           </div>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
             {!todayTasks.length ? (
@@ -488,18 +478,18 @@ export default function StudyAssistantPage() {
           </div>
         </GlassCard>
 
-        <GlassCard className="flex min-h-[520px] flex-col overflow-hidden p-5 lg:min-h-0">
-          <div className="mb-4 flex shrink-0 items-center justify-between gap-4">
+        <GlassCard className="flex min-h-[520px] flex-col overflow-hidden p-4 lg:min-h-0">
+          <div className="mb-3 flex shrink-0 items-center justify-between gap-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink/45">Companion Chat</p>
-              <h2 className="mt-2 text-2xl font-black text-ink">AI学习助手</h2>
+              <h2 className="mt-1 text-xl font-black text-ink">AI学习助手</h2>
             </div>
             <MessagesSquare className="h-7 w-7 text-ink/55" />
           </div>
-          <div className="mb-3 grid shrink-0 grid-cols-3 gap-2">
-            <button type="button" onClick={() => setChatInput('帮我制定今天的学习计划')} className="rounded-xl border border-line bg-muted px-3 py-2 text-xs font-semibold text-ink/60 transition hover:border-ink/25 hover:bg-white">制定计划</button>
-            <button type="button" onClick={() => setChatInput('我现在有点学不进去，你陪我理一下')} className="rounded-xl border border-line bg-muted px-3 py-2 text-xs font-semibold text-ink/60 transition hover:border-ink/25 hover:bg-white">状态调整</button>
-            <button type="button" onClick={() => setChatInput('帮我复盘一下今天的学习')} className="rounded-xl border border-line bg-muted px-3 py-2 text-xs font-semibold text-ink/60 transition hover:border-ink/25 hover:bg-white">学习复盘</button>
+          <div className="mb-3 flex shrink-0 flex-wrap gap-2">
+            <button type="button" onClick={() => setChatInput('帮我根据今天可用时间制定一个学习计划，学科不要固定，你先问我缺的信息也可以')} className="rounded-md border border-line bg-muted px-3 py-2 text-xs font-semibold text-ink/60 transition hover:border-ink/25 hover:bg-white">智能计划</button>
+            <button type="button" onClick={() => setChatInput('我现在有点学不进去，你陪我理一下')} className="rounded-md border border-line bg-muted px-3 py-2 text-xs font-semibold text-ink/60 transition hover:border-ink/25 hover:bg-white">状态调整</button>
+            <button type="button" onClick={() => setChatInput('帮我复盘一下今天的学习')} className="rounded-md border border-line bg-muted px-3 py-2 text-xs font-semibold text-ink/60 transition hover:border-ink/25 hover:bg-white">复盘</button>
           </div>
           <div ref={chatScrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto rounded-xl border border-line bg-muted p-3">
             {chatMessages.map((message, index) => {
@@ -574,13 +564,13 @@ function ToolSquare({ tool, active, onClick }) {
     <button
       type="button"
       onClick={onClick}
-      className={`group grid aspect-square min-h-16 place-items-center rounded-xl border px-1.5 text-center shadow-sm transition hover:-translate-y-0.5 ${
-        active ? 'border-ink bg-ink text-milk' : 'border-line bg-white text-ink hover:border-ink/30 hover:bg-muted'
+      className={`inline-flex h-10 items-center justify-center gap-2 rounded-md border px-3 text-sm font-semibold shadow-sm transition hover:-translate-y-0.5 ${
+        active ? 'border-ink bg-ink text-milk' : 'border-line bg-white text-ink/70 hover:border-ink/30 hover:bg-muted hover:text-ink'
       }`}
       aria-pressed={active}
     >
-      <Icon className="h-5 w-5" />
-      <span className="mt-1 max-w-full truncate text-[11px] font-semibold leading-tight">{tool.title}</span>
+      <Icon className="h-4 w-4 shrink-0" />
+      <span className="hidden sm:inline">{tool.title}</span>
     </button>
   );
 }

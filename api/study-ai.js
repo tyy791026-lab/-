@@ -17,8 +17,61 @@ const ACTION_PROMPTS = {
   },
   chatWithAssistant: {
     title: '学习助手对话',
-    instruction: '你可以和学生自由聊天，但要始终清楚自己的身份是“AI学习助手”。你的聊天风格要温柔、耐心、能共情、能读懂用户话里的情绪和潜台词。先接住用户的感受，再理解用户真正想表达什么，最后给轻柔可执行的建议。你不仅要安慰用户，也要能帮用户解决实际问题：学习规划、学科问题、拖延、时间安排、人际困扰、选择困难、生活小问题、情绪鼓励和普通闲聊。遇到问题时，给 1-3 个清楚的小方案，并指出最容易开始的第一步。如果用户让你制定、安排、规划学习计划，请先用一句自然的话回应，然后输出 3-6 条 Markdown 列表任务；每条任务要包含学科或学习动作、具体内容、建议时长，方便系统自动加入今日任务。',
+    instruction: '你可以和学生自由聊天，但要始终清楚自己的身份是“AI学习助手”。你的聊天风格要温柔、耐心、能共情、能读懂用户话里的情绪和潜台词。你不仅要安慰用户，也要能帮用户解决实际问题：学习规划、学科问题、拖延、时间安排、人际困扰、选择困难、生活小问题、情绪鼓励和普通闲聊。如果用户让你制定、安排、规划学习计划，必须根据用户提到的学科、时间、考试/作业、薄弱点、已有任务动态制定，不能只给语数英固定模板。先用一句自然的话说明你怎么排，再输出 4-7 条 Markdown 列表任务；每条任务包含学科、具体动作、完成标准、建议时长，方便系统自动加入今日任务。',
   },
+};
+
+const STUDY_SUBJECTS = ['语文', '数学', '英语', '物理', '化学', '生物', '历史', '地理', '政治', '科学', '信息技术', '综合'];
+
+const SUBJECT_PLAN_LIBRARY = {
+  语文: [
+    '语文：精读一篇课文或阅读材料，圈出中心句和两个关键论据，建议 25 分钟',
+    '语文：整理 1 个作文素材，并写出可套用的开头和结尾，建议 20 分钟',
+  ],
+  数学: [
+    '数学：复习一个薄弱知识点，重新做 2 道例题并写出解题步骤，建议 25 分钟',
+    '数学：完成 6 道同类型练习题，把错题原因写在旁边，建议 30 分钟',
+  ],
+  英语: [
+    '英语：背 15 个高频词，并用 3 个词各造一句，建议 20 分钟',
+    '英语：完成 1 篇阅读理解，标出不会的句子并查清结构，建议 25 分钟',
+  ],
+  物理: [
+    '物理：复盘 1 个公式的适用条件，并用 2 道题验证，建议 25 分钟',
+    '物理：画出一道典型题的受力图或过程图，写清已知量和未知量，建议 20 分钟',
+  ],
+  化学: [
+    '化学：整理 1 组反应方程式，标出条件、现象和易错点，建议 25 分钟',
+    '化学：做 5 道概念辨析题，错题回到课本查定义，建议 20 分钟',
+  ],
+  生物: [
+    '生物：画一张本节知识结构图，标出关键词之间的关系，建议 25 分钟',
+    '生物：背诵 1 个核心过程，并用自己的话复述一遍，建议 20 分钟',
+  ],
+  历史: [
+    '历史：按时间线整理 1 个事件的背景、经过、影响，建议 25 分钟',
+    '历史：用 5 个关键词复述今天要掌握的知识点，建议 15 分钟',
+  ],
+  地理: [
+    '地理：看图复习 1 个区域或地貌知识点，写出位置、成因、影响，建议 25 分钟',
+    '地理：完成 4 道读图题，重点检查图例和坐标信息，建议 20 分钟',
+  ],
+  政治: [
+    '政治：整理 1 个核心概念，写出定义、关键词和现实例子，建议 20 分钟',
+    '政治：完成 2 道材料分析题，练习从材料提取观点，建议 25 分钟',
+  ],
+  科学: [
+    '科学：复习 1 个实验原理，写出变量、现象和结论，建议 25 分钟',
+    '科学：完成 4 道基础题，检查概念和实验条件，建议 20 分钟',
+  ],
+  信息技术: [
+    '信息技术：练习 1 个操作或编程知识点，做出一个小例子，建议 25 分钟',
+    '信息技术：整理今天遇到的报错或不会的步骤，写下解决方法，建议 20 分钟',
+  ],
+  综合: [
+    '综合：先列出今天最重要的 3 件学习任务，并按难度排序，建议 10 分钟',
+    '综合：做一次 5 分钟复盘，记录完成了什么、卡在哪里、下一步是什么',
+  ],
 };
 
 const buildSystemPrompt = (action) => {
@@ -33,6 +86,9 @@ const buildSystemPrompt = (action) => {
     '解决方案要贴近学生生活，具体、轻量、不压迫；不要只说大道理，也不要只安慰不解决。',
     '如果用户只是闲聊，你就像一个温柔可靠的陪伴者一样自然回应，不要说教。',
     '当用户需要学习帮助时，再结合当前学习任务、任务状态和日期给建议；建议要轻一点，避免压迫感。',
+    '制定学习计划时要像真正的学习教练：先判断用户的学科、剩余时间、精神状态、作业/考试压力和已有任务，再排顺序。不要每次都给同一套模板，不要默认只有语文、数学、英语。',
+    '计划任务要具体到动作和完成标准，例如“完成 6 道同类型题并订正错因”，不要只写“复习数学”。',
+    '如果信息不足，不要停在反问；先给一个可执行的临时计划，再附一句可以继续补充信息后重排。',
     '不要自称心理医生，不要做诊断。如果用户表达自伤或危险倾向，要温柔建议立刻联系身边可信的人或当地紧急帮助。',
     '只输出最终内容，不要解释你调用了什么接口。',
     prompt.instruction,
@@ -190,10 +246,10 @@ const compactTask = (task) => {
 };
 
 const inferStudyIntent = (text) => {
-  if (/计划|安排|先做|怎么学|复习|预习|考试|任务|学习|今天做什么/i.test(text)) {
+  if (/计划|安排|规划|先做|怎么学|复习|预习|考试|任务|学习|今天做什么|时间表|冲刺|作业/i.test(text)) {
     return 'planning';
   }
-  if (/不会|不懂|怎么|为什么|题|作业|公式|单词|作文|阅读|数学|英语|语文|化学|科学|答案|解题/i.test(text)) {
+  if (/不会|不懂|怎么|为什么|题|作业|公式|单词|作文|阅读|数学|英语|语文|物理|化学|生物|历史|地理|政治|科学|信息技术|答案|解题/i.test(text)) {
     return 'subject-help';
   }
   if (/累|烦|不想|焦虑|压力|崩|难受|emo|摆烂|拖延|没动力/i.test(text)) {
@@ -209,8 +265,7 @@ const inferStudyIntent = (text) => {
 };
 
 const inferSubject = (text, tasks = []) => {
-  const subjects = ['英语', '数学', '语文', '科学', '化学'];
-  const explicit = subjects.find((subject) => text.includes(subject));
+  const explicit = STUDY_SUBJECTS.find((subject) => text.includes(subject));
   if (explicit) {
     return explicit;
   }
@@ -220,28 +275,20 @@ const inferSubject = (text, tasks = []) => {
 
 const buildPlanReply = ({ text, taskQueue }) => {
   if (!taskQueue.length) {
-    const mentionedSubjects = ['英语', '数学', '语文', '科学', '化学'].filter((subject) => text.includes(subject));
-    const subjects = mentionedSubjects.length ? mentionedSubjects : ['英语', '数学'];
-    const taskLines = subjects.flatMap((subject, index) => {
-      if (subject === '英语') {
-        return [
-          '- 英语：背 15 个高频单词，并用 3 个词各造一句，建议 20 分钟',
-          '- 英语：完成 1 篇阅读理解，圈出不会的句子，建议 25 分钟',
-        ];
-      }
-      if (subject === '数学') {
-        return [
-          '- 数学：复习今天最容易错的 1 个知识点，建议 15 分钟',
-          '- 数学：完成 6 道同类型练习题，并订正错题，建议 30 分钟',
-        ];
-      }
-      return [`- ${subject}：复习 1 个重点知识点并完成对应练习，建议 ${index === 0 ? 25 : 20} 分钟`];
-    });
+    const mentionedSubjects = STUDY_SUBJECTS.filter((subject) => subject !== '综合' && text.includes(subject));
+    const subjects = mentionedSubjects.length ? mentionedSubjects : ['综合'];
+    const taskLines = subjects
+      .flatMap((subject) => SUBJECT_PLAN_LIBRARY[subject] || SUBJECT_PLAN_LIBRARY.综合)
+      .slice(0, /冲刺|考试|明天|今晚|作业/.test(text) ? 6 : 5);
+    const opening = mentionedSubjects.length
+      ? `可以，我按你提到的${mentionedSubjects.join('、')}来排，不套固定模板：`
+      : '可以。你还没说具体学科，我先给你一个通用但能马上执行的临时计划：';
 
     return [
-      '可以，我先给你排一个不压迫、能真正开始的今日计划：',
-      ...taskLines.slice(0, 5),
-      '- 最后：用 5 分钟写一句复盘，记录今天最卡的地方',
+      opening,
+      ...taskLines.map((line) => `- ${line.replace(/^-\s*/, '')}`),
+      '- 综合：最后用 5 分钟复盘，记录完成了什么、卡在哪里、下一步做什么',
+      mentionedSubjects.length ? '如果你告诉我今天可用时间和最急的作业，我还能继续重排优先级。' : '你补充具体学科和可用时间后，我可以马上重排成更贴合你的版本。',
     ].join('\n');
   }
 
@@ -852,8 +899,8 @@ const callOpenAICompatibleChat = async ({ apiKey, action, payload }) => {
       body: JSON.stringify({
         model,
         messages: buildChatMessages({ action, payload }),
-        temperature: 0.5,
-        max_tokens: action === 'chatWithAssistant' ? 500 : 700,
+        temperature: action === 'chatWithAssistant' ? 0.68 : 0.45,
+        max_tokens: action === 'chatWithAssistant' ? 900 : 750,
       }),
     });
 
@@ -909,8 +956,8 @@ const streamOpenAICompatibleChat = async ({ response, apiKey, action, payload })
     body: JSON.stringify({
       model,
       messages: buildChatMessages({ action, payload }),
-      temperature: 0.45,
-      max_tokens: 520,
+      temperature: 0.68,
+      max_tokens: 900,
       stream: true,
     }),
   });
@@ -1007,8 +1054,8 @@ const callOpenAICompatibleResponses = async ({ apiKey, action, payload }) => {
         model,
         instructions: buildInstructions(action),
         input: buildResponsesInput({ action, payload }),
-        temperature: 0.5,
-        max_output_tokens: action === 'chatWithAssistant' ? 500 : 700,
+        temperature: action === 'chatWithAssistant' ? 0.68 : 0.45,
+        max_output_tokens: action === 'chatWithAssistant' ? 900 : 750,
       }),
     });
 
@@ -1051,8 +1098,8 @@ const callAnthropicMessages = async ({ apiKey, action, payload }) => {
           role: message.role === 'assistant' ? 'assistant' : 'user',
           content: message.content,
         })),
-        max_tokens: action === 'chatWithAssistant' ? 500 : 700,
-        temperature: 0.5,
+        max_tokens: action === 'chatWithAssistant' ? 900 : 750,
+        temperature: action === 'chatWithAssistant' ? 0.68 : 0.45,
       }),
     });
 
@@ -1082,8 +1129,8 @@ const callOpenAIResponses = async ({ apiKey, action, payload }) => {
     body: JSON.stringify({
       model: getConfiguredModel('openai'),
       input: buildInput({ action, payload }),
-      temperature: 0.4,
-      max_output_tokens: action === 'chatWithAssistant' ? 500 : 700,
+      temperature: action === 'chatWithAssistant' ? 0.68 : 0.45,
+      max_output_tokens: action === 'chatWithAssistant' ? 900 : 750,
     }),
   });
 
