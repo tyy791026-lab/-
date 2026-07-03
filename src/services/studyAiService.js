@@ -1,8 +1,11 @@
 import { getLocalDateKey } from '../utils/studyTaskStorage';
 
+const REQUEST_TIMEOUT_MS = 90000;
+const STREAM_START_TIMEOUT_MS = 90000;
+
 const callStudyAi = async (action, payload) => {
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 45000);
+  const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   const response = await fetch('/api/study-ai', {
     method: 'POST',
@@ -58,28 +61,45 @@ export const streamChatWithStudyAssistant = async ({
   onDelta,
 }) => {
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 60000);
+  const timeoutId = window.setTimeout(() => controller.abort(), STREAM_START_TIMEOUT_MS);
+  let fullText = '';
 
-  const response = await fetch('/api/study-ai', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      action: 'chatWithAssistant',
-      payload: { messages, question, tasks, date },
-      stream: true,
-    }),
-    signal: controller.signal,
-  }).catch((error) => {
+  const runFallbackChat = async () => {
+    const text = await chatWithStudyAssistant({ messages, question, tasks, date });
+    const separator = fullText.trim() ? '\n\n' : '';
+    const fallbackText = `${separator}${text}`;
+    onDelta(fallbackText);
+    fullText += fallbackText;
+    return fullText;
+  };
+
+  let response;
+  try {
+    response = await fetch('/api/study-ai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'chatWithAssistant',
+        payload: { messages, question, tasks, date },
+        stream: true,
+      }),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    window.clearTimeout(timeoutId);
     if (error.name === 'AbortError') {
-      throw new Error('AI助手响应超时了，请稍后再试。');
+      return runFallbackChat();
     }
     throw new Error('AI助手连接失败，请检查网络后再试。');
-  }).finally(() => {
+  } finally {
     window.clearTimeout(timeoutId);
-  });
+  }
 
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
+    if (response.status >= 500 || response.status === 408 || response.status === 429) {
+      return runFallbackChat();
+    }
     throw new Error(data.message || 'AI助手接口调用失败。');
   }
 
@@ -91,25 +111,28 @@ export const streamChatWithStudyAssistant = async ({
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
-  let fullText = '';
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
 
-    const chunk = decoder.decode(value, { stream: true });
-    fullText += chunk;
-    onDelta(chunk);
-  }
+      const chunk = decoder.decode(value, { stream: true });
+      fullText += chunk;
+      onDelta(chunk);
+    }
 
-  const tail = decoder.decode();
-  if (tail) {
-    fullText += tail;
-    onDelta(tail);
+    const tail = decoder.decode();
+    if (tail) {
+      fullText += tail;
+      onDelta(tail);
+    }
+  } catch {
+    return runFallbackChat();
   }
 
   if (!fullText.trim()) {
-    throw new Error('AI助手没有返回内容。');
+    return runFallbackChat();
   }
 
   return fullText;

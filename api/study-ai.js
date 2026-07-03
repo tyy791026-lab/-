@@ -17,11 +17,31 @@ const ACTION_PROMPTS = {
   },
   chatWithAssistant: {
     title: '学习助手对话',
-    instruction: '你可以和学生自由聊天，但要始终清楚自己的身份是“AI学习助手”。你的聊天风格要温柔、耐心、能共情、能读懂用户话里的情绪和潜台词。你不仅要安慰用户，也要能帮用户解决实际问题：学习规划、学科问题、拖延、时间安排、人际困扰、选择困难、生活小问题、情绪鼓励和普通闲聊。如果用户让你制定、安排、规划学习计划，必须根据用户提到的学科、时间、考试/作业、薄弱点、已有任务动态制定，不能只给语数英固定模板。先用一句自然的话说明你怎么排，再输出 4-7 条 Markdown 列表任务；每条任务包含学科、具体动作、完成标准、建议时长，方便系统自动加入今日任务。',
+    instruction: '你可以和学生自由聊天，但要始终清楚自己的身份是“AI学习助手”。你的聊天风格要温柔、耐心、能共情、能读懂用户话里的情绪和潜台词。你不仅要安慰用户，也要能帮用户解决实际问题：学习规划、学科问题、拖延、时间安排、人际困扰、选择困难、生活小问题、情绪鼓励和普通闲聊。如果用户让你制定、安排、规划学习计划，必须根据用户提到的学科、时间、考试/作业、薄弱点、已有任务动态制定，不能只给语数英固定模板。计划回答必须简短：先用一句自然的话说明怎么排，再输出 4-6 条 Markdown 列表任务；每条任务包含学科、具体动作、完成标准、建议时长。除非用户明确要求周计划或月计划，否则不要输出表格、总纲、阶段计划、长篇解释。',
   },
 };
 
-const STUDY_SUBJECTS = ['语文', '数学', '英语', '物理', '化学', '生物', '历史', '地理', '政治', '科学', '信息技术', '综合'];
+const STUDY_SUBJECTS = [
+  '语文',
+  '数学',
+  '英语',
+  '物理',
+  '化学',
+  '生物',
+  '历史',
+  '地理',
+  '政治',
+  '科学',
+  '信息技术',
+  '编程',
+  '音乐',
+  '美术',
+  '体育',
+  '道德与法治',
+  '心理',
+  '劳动',
+  '综合',
+];
 
 const SUBJECT_PLAN_LIBRARY = {
   语文: [
@@ -68,6 +88,34 @@ const SUBJECT_PLAN_LIBRARY = {
     '信息技术：练习 1 个操作或编程知识点，做出一个小例子，建议 25 分钟',
     '信息技术：整理今天遇到的报错或不会的步骤，写下解决方法，建议 20 分钟',
   ],
+  编程: [
+    '编程：完成 1 个小功能或算法练习，写清输入、处理和输出，建议 30 分钟',
+    '编程：复盘 1 个报错或卡点，把原因和解决步骤记录下来，建议 20 分钟',
+  ],
+  音乐: [
+    '音乐：练习 1 段节奏或旋律，慢速重复 5 遍，建议 20 分钟',
+    '音乐：听辨 1 首作品的节奏、情绪和结构，写下 3 个关键词，建议 15 分钟',
+  ],
+  美术: [
+    '美术：完成 1 张构图草稿，标出主体、光影和色彩重点，建议 25 分钟',
+    '美术：临摹 1 个局部细节，观察线条、比例和明暗，建议 20 分钟',
+  ],
+  体育: [
+    '体育：完成 15 分钟热身和基础体能练习，记录身体状态',
+    '体育：练习 1 个专项动作，慢动作纠正姿势，建议 20 分钟',
+  ],
+  道德与法治: [
+    '道德与法治：整理 1 个核心观点，写出关键词和生活例子，建议 20 分钟',
+    '道德与法治：完成 2 道材料题，练习从材料中提炼观点，建议 25 分钟',
+  ],
+  心理: [
+    '心理：写下今天最影响状态的 1 件事，并区分事实和感受，建议 10 分钟',
+    '心理：做一次 5 分钟呼吸放松，再写一个很小的下一步',
+  ],
+  劳动: [
+    '劳动：完成 1 项生活整理或实践任务，记录步骤和改进点，建议 20 分钟',
+    '劳动：复盘今天的动手过程，写出一个做得更顺的方法，建议 10 分钟',
+  ],
   综合: [
     '综合：先列出今天最重要的 3 件学习任务，并按难度排序，建议 10 分钟',
     '综合：做一次 5 分钟复盘，记录完成了什么、卡在哪里、下一步是什么',
@@ -88,6 +136,7 @@ const buildSystemPrompt = (action) => {
     '当用户需要学习帮助时，再结合当前学习任务、任务状态和日期给建议；建议要轻一点，避免压迫感。',
     '制定学习计划时要像真正的学习教练：先判断用户的学科、剩余时间、精神状态、作业/考试压力和已有任务，再排顺序。不要每次都给同一套模板，不要默认只有语文、数学、英语。',
     '计划任务要具体到动作和完成标准，例如“完成 6 道同类型题并订正错因”，不要只写“复习数学”。',
+    '制定今日学习计划时控制在 220-450 字，尽快给出答案，不要输出表格、月计划、周计划或大段总纲，除非用户明确要求。',
     '如果信息不足，不要停在反问；先给一个可执行的临时计划，再附一句可以继续补充信息后重排。',
     '不要自称心理医生，不要做诊断。如果用户表达自伤或危险倾向，要温柔建议立刻联系身边可信的人或当地紧急帮助。',
     '只输出最终内容，不要解释你调用了什么接口。',
@@ -249,7 +298,7 @@ const inferStudyIntent = (text) => {
   if (/计划|安排|规划|先做|怎么学|复习|预习|考试|任务|学习|今天做什么|时间表|冲刺|作业/i.test(text)) {
     return 'planning';
   }
-  if (/不会|不懂|怎么|为什么|题|作业|公式|单词|作文|阅读|数学|英语|语文|物理|化学|生物|历史|地理|政治|科学|信息技术|答案|解题/i.test(text)) {
+  if (/不会|不懂|怎么|为什么|题|作业|公式|单词|作文|阅读|数学|英语|语文|物理|化学|生物|历史|地理|政治|科学|信息技术|编程|音乐|美术|体育|道德与法治|心理|劳动|答案|解题/i.test(text)) {
     return 'subject-help';
   }
   if (/累|烦|不想|焦虑|压力|崩|难受|emo|摆烂|拖延|没动力/i.test(text)) {
@@ -768,6 +817,20 @@ const getCompatibleModelCandidates = () => unique([
   'qwen-turbo',
 ]);
 
+const fetchWithTimeout = async (url, options = {}, timeoutMs = 45000) => {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+};
+
 const getAnthropicModelCandidates = () => unique([
   process.env.ANTHROPIC_MODEL,
   process.env.AI_MODEL,
@@ -808,8 +871,14 @@ const getProviderModelCandidates = async (apiKey) => {
   }
 };
 
-const getModelCandidatesForRequest = async (apiKey) => {
-  const configuredModels = unique([
+const getModelCandidatesForRequest = async (apiKey, action) => {
+  const configuredModels = unique(action === 'chatWithAssistant' ? [
+    process.env.AI_CHAT_MODEL,
+    process.env.AI_FAST_MODEL,
+    ...splitModelList(process.env.AI_MODEL_FALLBACKS),
+    process.env.AI_MODEL,
+    process.env.OPENAI_MODEL,
+  ] : [
     process.env.AI_MODEL,
     process.env.OPENAI_MODEL,
     ...splitModelList(process.env.AI_MODEL_FALLBACKS),
@@ -884,13 +953,13 @@ const callOpenAICompatibleChat = async ({ apiKey, action, payload }) => {
     };
   }
 
-  const modelCandidates = await getModelCandidatesForRequest(apiKey);
+  const modelCandidates = await getModelCandidatesForRequest(apiKey, action);
   const triedModels = [];
   let lastResult;
 
   for (const model of modelCandidates) {
     triedModels.push(model);
-    const apiResponse = await fetch(chatUrl, {
+    const apiResponse = await fetchWithTimeout(chatUrl, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -900,9 +969,9 @@ const callOpenAICompatibleChat = async ({ apiKey, action, payload }) => {
         model,
         messages: buildChatMessages({ action, payload }),
         temperature: action === 'chatWithAssistant' ? 0.68 : 0.45,
-        max_tokens: action === 'chatWithAssistant' ? 900 : 750,
+        max_tokens: action === 'chatWithAssistant' ? 560 : 750,
       }),
-    });
+    }, Number(process.env.AI_REQUEST_TIMEOUT_MS || 45000));
 
     const data = await parseApiResponse(apiResponse);
     const result = { ok: apiResponse.ok, status: apiResponse.status, data, model };
@@ -939,46 +1008,108 @@ const streamOpenAICompatibleChat = async ({ response, apiKey, action, payload })
     });
   }
 
-  const [model] = await getModelCandidatesForRequest(apiKey);
-  if (!model) {
+  const modelCandidates = await getModelCandidatesForRequest(apiKey, action);
+  if (!modelCandidates.length) {
     return json(response, 500, {
       error: 'MODEL_CONFIG_MISSING',
       message: '没有可用的模型候选，请配置 AI_MODEL。',
     });
   }
 
-  const apiResponse = await fetch(chatUrl, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model,
-      messages: buildChatMessages({ action, payload }),
-      temperature: 0.68,
-      max_tokens: 900,
-      stream: true,
-    }),
-  });
+  const triedModels = [];
+  let apiResponse;
+  let lastErrorData;
+  const streamStartTimeoutMs = Number(process.env.AI_STREAM_CONNECT_TIMEOUT_MS || 18000);
+  let responseStarted = false;
 
-  if (!apiResponse.ok) {
-    const data = await parseApiResponse(apiResponse);
-    if (isTokenShenModelError(data) && process.env.DISABLE_AI_FALLBACK !== 'true') {
-      return streamPlainText(response, buildMockAiText({ action, payload }));
+  const startTextStream = () => {
+    if (responseStarted) return;
+    responseStarted = true;
+    response.statusCode = 200;
+    response.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    response.setHeader('Cache-Control', 'no-cache, no-transform');
+    response.setHeader('X-Accel-Buffering', 'no');
+    response.flushHeaders?.();
+  };
+
+  const finishWithText = (text) => {
+    startTextStream();
+    if (text) {
+      response.write(text);
+    }
+    response.end();
+    return undefined;
+  };
+
+  const planningQuestion = inferStudyIntent(payload.question || '') === 'planning';
+  if (planningQuestion) {
+    startTextStream();
+    response.write('我先按你现在说的内容排一个短版：\n\n');
+  }
+
+  for (const model of modelCandidates) {
+    triedModels.push(model);
+
+    try {
+      apiResponse = await fetchWithTimeout(chatUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          messages: buildChatMessages({ action, payload }),
+          temperature: 0.68,
+          max_tokens: 560,
+          stream: true,
+        }),
+      }, streamStartTimeoutMs);
+    } catch (error) {
+      lastErrorData = {
+        error: {
+          code: error?.name === 'AbortError' ? 'STREAM_CONNECT_TIMEOUT' : 'STREAM_CONNECT_FAILED',
+          message: error?.name === 'AbortError'
+            ? `${model} 流式响应首包超时。`
+            : `${model} 流式连接失败。`,
+        },
+      };
+      continue;
     }
 
-    return json(response, apiResponse.status, {
+    if (apiResponse.ok) {
+      break;
+    }
+
+    lastErrorData = await parseApiResponse(apiResponse);
+    if (!shouldTryNextModel(lastErrorData)) {
+      break;
+    }
+  }
+
+  if (!apiResponse?.ok) {
+    const data = lastErrorData || {};
+    const nonStreamResult = await callOpenAICompatibleChat({ apiKey, action, payload });
+    if (nonStreamResult.ok) {
+      const text = getChatOutputText(nonStreamResult.data);
+      return finishWithText(text);
+    }
+
+    if (isTokenShenModelError(data) && process.env.DISABLE_AI_FALLBACK !== 'true') {
+      return finishWithText(buildMockAiText({ action, payload }));
+    }
+
+    if (responseStarted) {
+      return finishWithText(`\n\nAI接口这次返回失败：${getApiErrorMessage(data)}`);
+    }
+
+    return json(response, apiResponse?.status || 504, {
       error: data.error?.code || 'AI_API_ERROR',
-      message: getApiErrorMessage(data),
+      message: `${getApiErrorMessage(data)}${triedModels.length ? `\n已尝试流式模型：${triedModels.join('、')}` : ''}`,
     });
   }
 
-  response.statusCode = 200;
-  response.setHeader('Content-Type', 'text/plain; charset=utf-8');
-  response.setHeader('Cache-Control', 'no-cache, no-transform');
-  response.setHeader('X-Accel-Buffering', 'no');
-  response.flushHeaders?.();
+  startTextStream();
 
   const reader = apiResponse.body?.getReader();
   if (!reader) {
@@ -1038,7 +1169,7 @@ const callOpenAICompatibleResponses = async ({ apiKey, action, payload }) => {
     };
   }
 
-  const modelCandidates = await getModelCandidatesForRequest(apiKey);
+  const modelCandidates = await getModelCandidatesForRequest(apiKey, action);
   const triedModels = [];
   let lastResult;
 
@@ -1055,7 +1186,7 @@ const callOpenAICompatibleResponses = async ({ apiKey, action, payload }) => {
         instructions: buildInstructions(action),
         input: buildResponsesInput({ action, payload }),
         temperature: action === 'chatWithAssistant' ? 0.68 : 0.45,
-        max_output_tokens: action === 'chatWithAssistant' ? 900 : 750,
+        max_output_tokens: action === 'chatWithAssistant' ? 560 : 750,
       }),
     });
 
@@ -1098,7 +1229,7 @@ const callAnthropicMessages = async ({ apiKey, action, payload }) => {
           role: message.role === 'assistant' ? 'assistant' : 'user',
           content: message.content,
         })),
-        max_tokens: action === 'chatWithAssistant' ? 900 : 750,
+        max_tokens: action === 'chatWithAssistant' ? 560 : 750,
         temperature: action === 'chatWithAssistant' ? 0.68 : 0.45,
       }),
     });
@@ -1130,7 +1261,7 @@ const callOpenAIResponses = async ({ apiKey, action, payload }) => {
       model: getConfiguredModel('openai'),
       input: buildInput({ action, payload }),
       temperature: action === 'chatWithAssistant' ? 0.68 : 0.45,
-      max_output_tokens: action === 'chatWithAssistant' ? 900 : 750,
+      max_output_tokens: action === 'chatWithAssistant' ? 560 : 750,
     }),
   });
 
